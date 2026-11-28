@@ -1,9 +1,9 @@
-# ChooseLove v1.3 · 选出你热爱的视觉审美
+# ChooseLove v2.0 · 31.1 万+ 纯结构封面排版引擎 × 选出你热爱的视觉审美
 
-> **本地零 Token 消耗、零运行期第三方依赖、原创实现 + 开源可商用字体的视觉审美进化与导演直觉无限排版工作室**  
-> Local zero-token visual aesthetic evolution console & Director's Mind parametric layout studio — pick what you love across 105 handcrafted archetypes + a 16-placement 8-axis Director's Mind infinite layout synthesizer (`9,216,000` structures × 36 discrete variant seeds, with anti-repetition cooldown, 2–4 photo collage slots & joint OKLCH extraction), drop in custom brand fonts live, converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, YAML-frontmatter `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
+> **本地零 Token 消耗、零运行期第三方依赖、原创实现 + 开源可商用字体的封面排版总库与审美进化工作室**  
+> Local zero-token cover typography & visual aesthetic evolution console — browse & evolve across **`311,040` pure-structural cover layouts** (`36` macro cover zones × `18` CJK headline architectures × `10` visual frames × `8` editorial margin systems × `6` whitespace rhythms, bijectively indexed `L-000001`..`L-311040`, Xiaohongshu `3:4`-first & 4-aspect safe) + `105` handcrafted archetypes + the `9,216,000`-combo Director's Mind synthesizer. Type your own cover title live in the top bar, converge via exact Joint Newton-PCG Bayesian Laplace MAP (`< 3 ms/round`), and export `--p` profiles, YAML-frontmatter `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
 
-[![Version](https://img.shields.io/badge/Version-1.3.0-ff69b4.svg)](#)
+[![Version](https://img.shields.io/badge/Version-2.0.0-ff69b4.svg)](#)
 [![CI](https://github.com/zou172866/chooselove/actions/workflows/ci.yml/badge.svg)](https://github.com/zou172866/chooselove/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-green.svg)](https://nodejs.org/)
@@ -14,34 +14,34 @@
 ## 为什么做 ChooseLove？
 
 创作者做封面、海报与视觉风格常卡在三件事上：
-1. **脑海里说不清想要什么风格**，写一堆 Prompt 抽盲盒既费钱又跑偏；
-2. **模板库永远不够用**，看腻了固定框格，且模板内容绑死营销文案会限制表达；
+1. **写封面核心是排版，但模板库永远只有那几十个固定框格**，靠换配色凑出的“海量模板”一眼就腻；
+2. **脑海里说不清想要什么构图与标题层级**，写 Prompt 抽盲盒既费钱又跑偏；
 3. **AI 生图中文容易崩字、难控小红书/B站/抖音防裁切安全区、还怕隐性版权雷**。
 
-**ChooseLove v1.2** 把「审美盲选 + 内容解放 + 导演直觉无限排版引擎」完整搬到本机浏览器里：
-- **连刷 100～500 轮 0 大模型 Token 消耗**：统一选择集贝叶斯大脑（Laplace MAP 重拟合 + RBF 多峰 + 稀疏残差），单轮耗时 `< 3 ms`；
+**ChooseLove v2.0** 把「31.1 万+ 纯结构封面排版总库 + 真实中文快写预览 + 零 Token 贝叶斯审美进化」完整搬进本地浏览器：
+- **连刷 100～500 轮 0 大模型 Token 消耗**：无矩阵精确联合 Newton-PCG 贝叶斯大脑（Laplace MAP 重拟合 + RBF 多峰 + 5 轴排版结构残差学习），单轮耗时 `< 3 ms`；
 - **100% 矢量 + 免费商用开源字体 & 品牌字体热拖入**：严禁中文伪斜体（`font-synthesis: none` + `palt/kern`）、零 Emoji 豆腐块、全站零进度条、180px 手机双列缩略图可读性达标，支持一键 `npm run setup-fonts` 下载开源中文字库与热拖入自定义品牌字体；
-- **收敛即资产**：一键导出 `--p` 个人品味档案短码、`--sref` 单图配方、含 3 层同色相 AO 阴影的 CSS Design Tokens、带标准 **YAML Frontmatter**（Remotion / 封面管线机读直连）的 **`DESIGN.md` 审美宪法**，以及脱离外部依赖的本机 Chrome/Edge 原生 CDP 四尺寸 `@2x` 无损 PNG。
+- **收敛即资产**：一键导出 `--p` 个人品味档案短码、`--sref` 单图配方、`L-XXXXXX` 排版目录编号、CSS Design Tokens、带标准 **YAML Frontmatter** 的 **`DESIGN.md` 审美宪法**，以及本机 Chrome/Edge 原生 CDP 四尺寸 `@2x` 无损 PNG。
 
 ---
 
-## 核心特性（v1.3.0 · 105 套原创手工骨架 × 16 构图合成器 × 盲选防重复冷却）
+## 核心特性（v2.0.0 · 311,040 套纯结构封面排版引擎）
 
-### 1. 105 套原创手工艺骨架 + 8 维 16 构图「导演直觉」无限排版合成器（`9,216,000+` 结构组合）
-- **105 套原创手工骨架（`core/archetypes/`）**：涵盖 10 大宏观构图语法、12 套国际经典海报大师骨架、20 套私藏签名骨架与 **18 套编辑部与当代画廊特选骨架（v1.3.0 新增：杂志报头、宽银幕电影字幕、瑞士对角斜切、画廊非对称基座、三联拍立得、三栏大报、京都特装书腰封、剧场双幕、地平线日蚀、建筑蓝图、黑胶双折、三格 Bento 等）**，自带「排版图鉴 (105)」一览与 `W` 键「留色换排版」。
-- **8 维导演直觉无限排版合成器（`core/layout_synthesizer.mjs`）**：
-  - 8 条正交构图与空气感维度：**空间切分（12 种）× 空间布局（16 种，v1.3.0 翻倍新增杂志通栏、宽银幕字幕、对角阶梯、角钉大留白、中轴反白腰封、浮岛展签、左竖书脊等，向下 100% 兼容历史短码）× 去框/破框载体（5）× 电影光影空气层（5）× 装帧构造（8）× 色彩节奏（6）× 留白比例（5）× 装饰语言（8）** = 12×16×5×5×8×6×5×8 = **`9,216,000` 种骨架结构** × 36 档离散变体种子。
-- **盲选防重复冷却 + 全库公平探索（v1.3.0）**：内置 10 轮滑动冷却窗口与未曝光骨架优先调度，彻底消除小语法池垄断曝光，搭配 6 种纯抽象结构轮廓与盲选页一键 **「文字实感」** 切换。
-  - **合成器「多图拼贴写真槽位」（v1.2.0）**：一次拖入或选择 **2–4 张图**，自动按 Voronoi 晶体、瑞士四象限、建筑竖栏、黄金分割、罗马拱廊、错落相纸等 12 种空间切分精准裁剪落位，对无框载体自动叠加磨砂对比度护底，并调用 `extractPaletteFromMultipleRgba()` 联合提取整组照片的协调 OKLCH 4 色板。
-  - **打破“盒子套盒子”的 5 大载体语言**：`cardless-air`（无框直接呼吸）、`frame-bleed`（巨物破框出血）、`editorial-hairline`（极细展签分割）、`frosted-float`（柔光毛玻璃层）、`solid-card`（经典色块实体），配合 **70/25/5 负空间呼吸节奏**。
-  - **5 大电影光影空气层**：`none`、`mesh-glow`（双色弥散光晕）、`spotlight`（剧场聚光暗角）、`sunbeam-slant`（午后斜射窗光）、`horizon-haze`（地平线呼吸雾）。
-  - **导演特调采样 & 一句话导演手记**：`sampleDirectorCutSynthId()` 优先生成去框留白、破框张力与电影光影方案；`generateDirectorNote()` 为每张排版附上中文构图心法（导演特调先验：94% 非实心卡片载体、92% 叠加光影，偏好黄金格 / 拱门 / 同心轨等画廊式分割与大留白，有效覆盖约 `2,016,000` 种结构）；盲选页支持 `87经典 / 混合无限∞ / 纯无限∞ / 导演特调∞` 四档切换，贝叶斯大脑通过 `synth-surf:` 残差自动学习你偏爱的无框/破框载体风格。
+### 1. 311,040 套纯结构封面排版总库（`core/layout_catalog.mjs` · 不含换色凑数）
+- **5 条真正改变画面结构的正交排版轴**：
+  1. **36 套主构图骨架 (`LAYOUT_ZONES`)**：覆盖小红书上标下图、图上文下、杂志顶天报头、左右对开、瑞士斜角、纯文字巨碑/三段大报、中轴书腰封、宽银幕字幕、东亚左右竖排书脊、L 型折框、Bento 三格、干货清单卡等 28 套核心结构，外加 **8 套「♥ 私心最爱」编辑部精选**（半透明描图纸护封、大留白一字千钧印、双图对照分屏卡、杂志纸页折角翻页、暗房四格胶片联系表、建筑剖面双栏目录、画中画聚焦放大窗、剧场顶底双腰封）。
+  2. **18 套真实中文标题排版结构 (`LAYOUT_HEADLINES`)**：轻重大小撞排、居中纪念碑、逐行阶梯错位、首字巨放大（Drop-Cap）、左右双栏竖线拆排、荧光压词高亮、实心+空心描边双层撞排、瑞士横线表格夹排、超大序号前置、巨型书名括号、4° 整体斜排、三段夹心眉标、巨字重影叠排、分词胶囊拼贴、竖横混排、满宽大报头，外加 **2 套私心最爱**（中英双语叠韵排、汉字错落呼吸棋盘）。
+  3. **10 套主视觉画框形态 (`LAYOUT_FRAMES`)**：全出血、小红书大圆角、罗马拱门、正圆孔洞、拍立得白边、美术馆细框卡纸、粗黑硬投影、45° 切角、35mm 胶片齿孔、锯齿邮票打孔。
+  4. **8 套杂志边栏与信息栏 (`LAYOUT_CHROMES`)** × **6 套留白与比例节奏 (`LAYOUT_SPACES`)**。
+- **双射编号 `L-000001` ～ `L-311040`**：支持在「排版总库」按 5 轴任意组合筛选、点 **`♥ 私心最爱精选`** 一键只刷私藏结构、输入任意编号秒直达、切换 **`黑白线框比排版`** 剥离颜色干扰直看骨架差异，并在盲选中通过 `lzone:` / `lhead:` / `lframe:` / `lchrome:` / `lspace:` 残差自动学会你的排版品味！
 
-### 2. 全题材内容解放万能画布 & 品牌字体热拖入（`core/content_modes.mjs` · `core/typography.mjs`）
-- 彻底打破“只能做工具测评封面”的限制，全局表达栏一键切换 **6 大内容模式**（默认 **`纯抽象审美`**，零营销字、12 枚纯数学矢量图腾与抽象排版节奏条）：
-  - `纯抽象审美` / `诗意视觉` / `我的图片` / `随笔音乐` / `数据卡` / `自由定制`
-- 支持本地拖拽或 `Ctrl+V` 粘贴 1–4 张图片作为单主图、全出血底图或合成器多图拼贴主角，离线自动提取单图/多图联合 **OKLCH 4 色阶专属调色板**。
-- **自定义品牌字体热拖入（v1.2.0）**：直接把任意 `.woff2` / `.ttf` / `.otf` 拖入工作台或点击「+ 品牌字体」，无需重启即可实时应用到全 87 套骨架与 8 维合成器（本地服务模式经魔数校验后持久化到 `fonts/custom/` 并自动打入四尺寸 PNG 导出；离线单文件通过浏览器 `FontFace` API 内存生效）。
+### 2. 105 套原创手工精排经典 + 8 维 16 构图「导演直觉」合成器（全量保留兼容）
+- **105 套原创手工骨架（`core/archetypes/`）**：可在「排版总库」一键切入 `105 套手工经典` 浏览，含 18 套编辑部与当代画廊特选、20 套私藏特调与 12 套大师破格版式。
+- **8 维导演直觉无限合成器（`core/layout_synthesizer.mjs`）**：`9,216,000` 种氛围/光影/去框组合，支持 2–4 张多图拼贴写真槽位与联合 OKLCH 4 色板提取。
+
+### 3. 顶部常驻「我的封面标题」快写栏 & 全题材表达自由（`core/content_modes.mjs` · `core/typography.mjs`）
+- **打开即真实中文封面排版（v2.0.0）**：默认进入 **`小红书封面`** 模式（6 组高质量 3:4 示范文案，零促销废话），顶部表达栏常驻 **「我的标题」快写框**（支持用 `|` 分轻重行，输入即刻刷新全部 31.1 万套排版），一键也能切换 **`纯抽象`** / `诗意` / `我的图片` / `随笔` / `数据卡` / `自由`。
+- 支持本地拖拽或 `Ctrl+V` 粘贴 1–4 张图片并自动提取 **OKLCH 4 色板**；支持直接拖入 `.woff2` / `.ttf` / `.otf` 自定义品牌字体免重启实时生效。
 
 ### 3. 五层正交参数化视觉与色彩科学
 - **9 大正交灵魂材质皮肤（`core/rough_riso.mjs`）**：`matte-clean`、衍射烫印 `holo-foil`、真折射 `liquid-glass`、`riso-print`、`rough-sketch`、`crt-glitch`、`sunlit-blinds`、`clay-soft`、`aqua-watercolor`。

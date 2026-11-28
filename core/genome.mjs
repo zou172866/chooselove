@@ -29,8 +29,15 @@ import {
 } from './archetypes/index.mjs';
 import { evaluateHarmony, harmonyAcceptProb } from './harmony.mjs';
 import { randomSynthArchetypeId, sampleDirectorCutSynthId } from './layout_synthesizer.mjs';
+import {
+  randomLayoutCatalogId,
+  isLayoutCatalogId,
+  decodeLayoutCatalogId,
+  LAYOUT_ZONES,
+  LAYOUT_HEADLINES,
+} from './layout_catalog.mjs';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '2.0.0';
 
 export const LATENT_DIMS = [
   { key: 'minimalism', label: '极简留白', low: '高密丰富', high: '克制留白' },
@@ -130,14 +137,25 @@ function drawRawGenome(palettes, rng, seed, opts = {}) {
     constraints.blockedSkins?.length ||
     constraints.blockedArts?.length;
 
-  // Optional v1.0/v1.1 Infinite Procedural Layout Synthesizer & Director's Cut sampling
+  // Optional v2.0 311,040 Pure-Structural Cover Layout Catalog & v1.1 Infinite Synthesizer sampling
+  const catalogRate = opts.catalogRate ?? constraints.catalogRate ?? 0;
   const synthRate = opts.synthRate ?? constraints.synthRate ?? 0;
   let archId;
-  if (!constraints.lockedArchetype && !constraints.lockedFamily && synthRate > 0 && rng() < synthRate) {
-    archId = constraints.directorCut
-      ? sampleDirectorCutSynthId(rng, { lockedTopology: constraints.lockedTopology })
-      : randomSynthArchetypeId(rng, { lockedTopology: constraints.lockedTopology });
-  } else {
+  if (!constraints.lockedArchetype && !constraints.lockedFamily && (catalogRate > 0 || synthRate > 0)) {
+    const roll = rng();
+    if (catalogRate > 0 && roll < catalogRate) {
+      archId = randomLayoutCatalogId(rng, {
+        lockedTopology: constraints.lockedTopology,
+        preferGrammar: opts.preferGrammar,
+        favoritesOnly: constraints.favoritesOnly,
+      });
+    } else if (synthRate > 0 && roll < catalogRate + synthRate) {
+      archId = constraints.directorCut
+        ? sampleDirectorCutSynthId(rng, { lockedTopology: constraints.lockedTopology })
+        : randomSynthArchetypeId(rng, { lockedTopology: constraints.lockedTopology });
+    }
+  }
+  if (!archId) {
     // Filter archetypes using O(1) pre-indexed pools when no blocklists are active
     let archPool;
     if (constraints.lockedArchetype) {
@@ -529,6 +547,16 @@ function buildDesignFrontmatter({ profile, hero, pal, arch, font, pCode, srefCod
     `  name: ${yamlQuote(arch.name)}`,
     `  grammar: ${yamlQuote(arch.grammar || 'G1')}`,
     `  topology: ${yamlQuote(arch.topology || 'top-title')}`,
+    ...(isLayoutCatalogId(arch.id)
+      ? (() => {
+          const ls = decodeLayoutCatalogId(arch.id);
+          return [
+            `  catalog_code: ${yamlQuote(ls.catalogCode)}`,
+            `  layout_zone: ${yamlQuote(ls.zone)}`,
+            `  layout_headline: ${yamlQuote(ls.headline)}`,
+          ];
+        })()
+      : []),
     'material:',
     `  skin_id: ${yamlQuote(hero.skinId || 'matte-clean')}`,
     `  skin_intensity: ${Number((hero.skinIntensity ?? 0.72).toFixed(2))}`,
@@ -672,7 +700,7 @@ ${dimRows}
 
 ## 2. 首选核心视觉配方（5 层正交积木）
 
-- **流派骨架**：\`${arch.id}\`（${arch.name} · 构图原型 \`${arch.grammar || 'G1'}\` · 空间拓扑 \`${arch.topology || 'top-title'}\`）
+- **流派骨架**：\`${arch.id}\`（${arch.name} · 构图原型 \`${arch.grammar || 'G1'}\` · 空间拓扑 \`${arch.topology || 'top-title'}\`${isLayoutCatalogId(arch.id) ? (() => { const ls = decodeLayoutCatalogId(arch.id); return ` · 目录号 \`${ls.catalogCode}\`（${LAYOUT_ZONES[ls.indices[0]].name} × ${LAYOUT_HEADLINES[ls.indices[1]].name}）`; })() : ''}）
 - **灵魂材质皮肤**：\`${hero.skinId}\`（${skin?.name || hero.skinId}，强度 ${Math.round((hero.skinIntensity ?? 0.72) * 100)}%）
 - **数学矢量底纹**：\`${hero.artLayerId}\`（${art?.name || hero.artLayerId}，放置 \`${hero.artPlacement || 'auto'}\`，透明度 ${Math.round((hero.artOpacity ?? 0.62) * 100)}%）
 - **免费商用字体**：${font.name}（\`${font.family}\`），等宽数字 \`${font.monoFamily}\`

@@ -63,6 +63,19 @@ import {
   encodeSynthSpec,
 } from '../core/layout_synthesizer.mjs';
 import {
+  LAYOUT_ZONES,
+  LAYOUT_HEADLINES,
+  LAYOUT_FRAMES,
+  LAYOUT_CHROMES,
+  LAYOUT_SPACES,
+  LAYOUT_CATALOG_TOTAL,
+  isLayoutCatalogId,
+  decodeLayoutCatalogId,
+  catalogNumToLayoutId,
+  queryLayoutCatalogPage,
+  randomLayoutCatalogId,
+} from '../core/layout_catalog.mjs';
+import {
   APP_VERSION,
   LATENT_DIMS,
   createGenome,
@@ -108,9 +121,11 @@ const PALETTES = [...PALETTES_BUNDLE.palettes];
  * Application State
  * ========================================================================= */
 function createDefaultUiCopy() {
+  const firstPreset = MODE_PRESETS['cover-editorial']?.[0] || {};
   return {
     ...DEFAULT_COVER_COPY,
-    contentMode: 'pure-abstract',
+    ...firstPreset,
+    contentMode: 'cover-editorial',
     focalMode: 'auto-art',
     hideTitle: false,
     hideChrome: true,
@@ -119,21 +134,35 @@ function createDefaultUiCopy() {
     presetIndex: 0,
     totemSeedOffset: 0,
     totemId: '',
-    glyph: '光',
+    glyph: firstPreset.glyph || '排',
     userImage: '',
     userImages: [],
     collageEnabled: true,
     _userEdited: false,
+    _v2ModeSet: false,
   };
 }
+
+const WIREFRAME_MONO_PALETTE = {
+  id: 'wireframe-mono',
+  n: '纯黑白排版线框',
+  c: 'mono',
+  hex: ['#F7F6F2', '#141414', '#4A4A46', '#E4E2DA', '#141414'],
+};
 
 const state = {
   serverMode: false,
   fontSources: [],
   activeView: 'duel',
   aspect: '3:4',
+  atlasMode: 'catalog',
   atlasFilter: 'all',
   atlasUseCurrentPal: false,
+  atlasWireframe: false,
+  catalogFilter: { zone: '', headline: '', frame: '', chrome: '', space: '', favoritesOnly: false },
+  catalogPage: 1,
+  catalogSeedOffset: 0,
+  catalogPinnedId: '',
   synthUseCurrentPal: false,
   synthDirectorMode: true,
   synthLocked: { partition: '', placement: '', surface: '', lighting: '', frame: '', rhythm: '', scale: '', ornament: '' },
@@ -244,11 +273,15 @@ function loadLocal() {
     }
     if (parsed.copy) {
       const migrated = { ...createDefaultUiCopy(), ...parsed.copy };
-      // Auto-upgrade legacy v2.2 localStorage entries without contentMode into pure-abstract exploration
-      if (!parsed.copy.contentMode) {
-        migrated.contentMode = 'pure-abstract';
-        migrated.focalMode = 'auto-art';
-        migrated.hideChrome = true;
+      // Upgrade pre-v2.0 default pure-abstract sessions (unmodified) to Xiaohongshu real cover typography
+      if (!parsed.copy.contentMode || (parsed.copy.contentMode === 'pure-abstract' && !parsed.copy._userEdited && !parsed.copy._v2ModeSet)) {
+        const preset = MODE_PRESETS['cover-editorial']?.[0] || {};
+        Object.assign(migrated, preset, {
+          contentMode: 'cover-editorial',
+          focalMode: 'auto-art',
+          hideChrome: true,
+          hideTitle: false,
+        });
       }
       state.copy = migrated;
     }
@@ -581,10 +614,187 @@ function getAtlasFilteredArchetypes() {
   return ALL_ARCHETYPES.filter((a) => (a.topology || 'top-title') === f);
 }
 
+function syncCatalogControls() {
+  const isCatalog = state.atlasMode === 'catalog';
+  document.querySelectorAll('#atlas-mode-pills .cl-pill-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.atlasMode === state.atlasMode);
+  });
+  if ($('catalog-controls')) $('catalog-controls').style.display = isCatalog ? 'flex' : 'none';
+  if ($('atlas-filter-pills')) $('atlas-filter-pills').style.display = isCatalog ? 'none' : 'flex';
+  if ($('btn-catalog-favs')) {
+    $('btn-catalog-favs').style.display = isCatalog ? 'inline-flex' : 'none';
+    $('btn-catalog-favs').classList.toggle('active', Boolean(state.catalogFilter.favoritesOnly));
+  }
+  if ($('btn-catalog-shuffle')) $('btn-catalog-shuffle').style.display = isCatalog ? 'inline-flex' : 'none';
+  if ($('btn-atlas-wireframe')) $('btn-atlas-wireframe').classList.toggle('active', Boolean(state.atlasWireframe));
+  if ($('btn-atlas-pal-mode')) $('btn-atlas-pal-mode').classList.toggle('active', Boolean(state.atlasUseCurrentPal));
+
+  if ($('atlas-heading')) {
+    $('atlas-heading').textContent = isCatalog
+      ? `封面排版总库 · ${LAYOUT_CATALOG_TOTAL.toLocaleString()} 套纯结构排版（不含换色）`
+      : `手工精排经典图鉴 · ${ALL_ARCHETYPES.length} 套原创流派骨架`;
+  }
+  if ($('atlas-sub')) {
+    $('atlas-sub').textContent = isCatalog
+      ? '36 主构图（含 8 套私心最爱）× 18 标题排法（含 2 套私心最爱）× 10 画框 × 8 边栏 × 6 留白 = 311,040 套真结构排版；顶部输入你的封面标题即可全库实时预览，支持编号 L-000001～L-311040 直达与黑白线框比版。'
+      : '保留全部 105 套手工原创骨架（含 18 套编辑部特选、20 套私藏特调与 7 大空间拓扑），随时一键锁定或送入盲选进化。';
+  }
+  if ($('cat-zone')) $('cat-zone').value = state.catalogFilter.zone || '';
+  if ($('cat-headline')) $('cat-headline').value = state.catalogFilter.headline || '';
+  if ($('cat-frame')) $('cat-frame').value = state.catalogFilter.frame || '';
+  if ($('cat-chrome')) $('cat-chrome').value = state.catalogFilter.chrome || '';
+  if ($('cat-space')) $('cat-space').value = state.catalogFilter.space || '';
+}
+
+function renderCatalogAtlas(gridEl) {
+  const lockTopoBtn = $('btn-atlas-lock-topo');
+  if (lockTopoBtn) lockTopoBtn.style.display = 'none';
+
+  const res = queryLayoutCatalogPage(state.catalogFilter, state.catalogPage, 12, state.catalogSeedOffset);
+  state.catalogPage = res.page;
+  let items = res.items;
+
+  if (state.catalogPinnedId && isLayoutCatalogId(state.catalogPinnedId)) {
+    const pinSpec = decodeLayoutCatalogId(state.catalogPinnedId);
+    const pinEntry = {
+      id: state.catalogPinnedId,
+      spec: pinSpec,
+      zoneMeta: LAYOUT_ZONES[pinSpec.indices[0]],
+      headlineMeta: LAYOUT_HEADLINES[pinSpec.indices[1]],
+      frameMeta: LAYOUT_FRAMES[pinSpec.indices[2]],
+      chromeMeta: LAYOUT_CHROMES[pinSpec.indices[3]],
+      spaceMeta: LAYOUT_SPACES[pinSpec.indices[4]],
+      pinned: true,
+    };
+    items = [pinEntry, ...items.filter((x) => x.id !== state.catalogPinnedId).slice(0, 11)];
+  }
+
+  if ($('cat-hit-summary')) {
+    $('cat-hit-summary').textContent = `命中 ${res.total.toLocaleString()} / ${LAYOUT_CATALOG_TOTAL.toLocaleString()} 套 · 第 ${res.page.toLocaleString()} / ${res.totalPages.toLocaleString()} 页`;
+  }
+  if ($('btn-cat-prev')) $('btn-cat-prev').disabled = res.page <= 1;
+  if ($('btn-cat-next')) $('btn-cat-next').disabled = res.page >= res.totalPages;
+
+  const isWide = state.aspect === '16:9' || state.aspect === '4:3';
+  const maxW = isWide ? 240 : 192;
+  const maxH = isWide ? 168 : 256;
+  const lockedFont = activeProfile().constraints.lockedFont;
+  const cssChunks = [];
+  const genomes = [];
+
+  const cardsHtml = items
+    .map((entry, idx) => {
+      const pal = state.atlasWireframe
+        ? WIREFRAME_MONO_PALETTE
+        : getAtlasSamplePalette(idx + state.catalogPage * 3 + state.catalogSeedOffset);
+      const g = createGenome({
+        seed: 2026 + entry.spec.catalogNum,
+        archetypeId: entry.id,
+        skinId: 'matte-clean',
+        artLayerId: 'clean-none',
+        palette: pal,
+        fontId: lockedFont || 'source-sans',
+      });
+      genomes.push(g);
+      const frag = renderCoverFragment(g, state.copy, {
+        aspect: state.aspect,
+        highDetail: false,
+        uid: `cat${idx}_${entry.id.slice(7)}`,
+      });
+      cssChunks.push(frag.css);
+      const scale = Math.min(maxW / frag.w, maxH / frag.h);
+      const boxW = Math.round(frag.w * scale);
+      const boxH = Math.round(frag.h * scale);
+      const isFavItem = Boolean(entry.zoneMeta.favorite || entry.headlineMeta.favorite);
+
+      return `<article class="cl-atlas-card ${entry.pinned ? 'pinned' : ''}" data-cat-idx="${idx}">
+        <div class="cl-preview-frame" style="width:${boxW}px; height:${boxH}px;">
+          <div class="cl-preview-scaler" style="width:${frag.w}px; height:${frag.h}px; transform:scale(${scale.toFixed(4)});">${frag.html}</div>
+        </div>
+        <div class="cl-atlas-meta">
+          <span class="cl-atlas-title" title="${escapeHtml(`${entry.zoneMeta.name} × ${entry.headlineMeta.name}`)}">${escapeHtml(entry.zoneMeta.short)} × ${escapeHtml(entry.headlineMeta.short)}</span>
+          <button class="cl-atlas-tag ${isFavItem ? 'sig' : 'master'} mono" data-cat-copy="${escapeHtml(entry.spec.catalogCode)}" title="点击复制排版编号 ${escapeHtml(entry.spec.catalogCode)}" style="cursor:pointer; border:none;">${escapeHtml(entry.spec.catalogCode)}</button>
+        </div>
+        <div class="cl-catalog-sub">
+          <span>${escapeHtml(entry.frameMeta.short)} · ${escapeHtml(entry.chromeMeta.short)}</span>
+          <span>${escapeHtml(entry.spaceMeta.short)}</span>
+        </div>
+        <div class="cl-atlas-actions">
+          <button class="cl-mini-btn cl-mini-sky" data-cat-lock="${idx}" title="锁定这套精确结构进盲选，只换配色与字体">锁版刷色</button>
+          <button class="cl-mini-btn" data-cat-zone="${escapeHtml(entry.spec.zone)}" title="固定这一主构图，横向对比全部 18 种标题排法">同构图比标题</button>
+          <button class="cl-mini-btn" data-cat-hybrid="${idx}" title="送入杂交台进行 5 轴排版基因杂交">→ 杂交A</button>
+          <button class="cl-mini-btn" data-cat-fav="${idx}" title="收藏进精选库并登记多峰原型">★ 收藏</button>
+        </div>
+      </article>`;
+    })
+    .join('');
+
+  let atlasStyle = document.getElementById('cl-atlas-styles');
+  if (!atlasStyle) {
+    atlasStyle = document.createElement('style');
+    atlasStyle.id = 'cl-atlas-styles';
+    document.head.appendChild(atlasStyle);
+  }
+  atlasStyle.textContent = cssChunks.join('\n');
+  gridEl.innerHTML = cardsHtml;
+
+  gridEl.querySelectorAll('[data-cat-copy]').forEach((btn) => {
+    btn.onclick = () => copyText(btn.dataset.catCopy, `已复制排版编号 ${btn.dataset.catCopy}`);
+  });
+  gridEl.querySelectorAll('[data-cat-lock]').forEach((btn) => {
+    btn.onclick = () => {
+      const g = genomes[Number(btn.dataset.catLock)];
+      if (!g) return;
+      const prof = activeProfile();
+      prof.constraints.lockedArchetype = g.archetypeId;
+      prof.constraints.lockedTopology = null;
+      prof.constraints.lockedFamily = null;
+      prof.constraints.lockedPalette = null;
+      persistActiveProfile();
+      switchView('duel');
+      nextDuel();
+      showToast(`已锁定排版 ${decodeLayoutCatalogId(g.archetypeId).catalogCode}，进盲选专挑配色！`);
+    };
+  });
+  gridEl.querySelectorAll('[data-cat-zone]').forEach((btn) => {
+    btn.onclick = () => {
+      state.catalogFilter.zone = btn.dataset.catZone;
+      state.catalogFilter.headline = '';
+      state.catalogFilter.favoritesOnly = false;
+      state.catalogPinnedId = '';
+      state.catalogPage = 1;
+      renderAtlasView();
+      const zMeta = LAYOUT_ZONES.find((z) => z.id === btn.dataset.catZone);
+      showToast(`已锁定主构图「${zMeta?.name || btn.dataset.catZone}」，横向对比 18 种标题排法！`);
+    };
+  });
+  gridEl.querySelectorAll('[data-cat-hybrid]').forEach((btn) => {
+    btn.onclick = () => {
+      const g = genomes[Number(btn.dataset.catHybrid)];
+      if (!g) return;
+      state.hybridA = g;
+      switchView('hybrid');
+      showToast(`已将 ${decodeLayoutCatalogId(g.archetypeId).catalogCode} 送入杂交台母本 A！`);
+    };
+  });
+  gridEl.querySelectorAll('[data-cat-fav]').forEach((btn) => {
+    btn.onclick = () => {
+      const g = genomes[Number(btn.dataset.catFav)];
+      if (g) addFavorite(g, `已收藏排版 ${decodeLayoutCatalogId(g.archetypeId).catalogCode}`);
+    };
+  });
+}
+
 function renderAtlasView() {
   const filterWrap = $('atlas-filter-pills');
   const gridEl = $('atlas-grid');
   if (!filterWrap || !gridEl) return;
+
+  syncCatalogControls();
+  if (state.atlasMode === 'catalog') {
+    renderCatalogAtlas(gridEl);
+    return;
+  }
 
   const atelierCount = ALL_ARCHETYPES.filter((a) => a.family === 'atelier-editorial').length;
   const sigCount = ALL_ARCHETYPES.filter((a) => a.family === 'signature-curated').length;
@@ -619,8 +829,6 @@ function renderAtlasView() {
       lockTopoBtn.textContent = `锁定「${getTopologyMeta(state.atlasFilter).short}」刷盲选`;
     }
   }
-  const palBtn = $('btn-atlas-pal-mode');
-  if (palBtn) palBtn.classList.toggle('active', state.atlasUseCurrentPal);
 
   const items = getAtlasFilteredArchetypes();
   const isWide = state.aspect === '16:9' || state.aspect === '4:3';
@@ -635,7 +843,7 @@ function renderAtlasView() {
       archetypeId: arch.id,
       skinId: 'matte-clean',
       artLayerId: 'clean-none',
-      palette: getAtlasSamplePalette(idx),
+      palette: state.atlasWireframe ? WIREFRAME_MONO_PALETTE : getAtlasSamplePalette(idx),
       fontId: activeProfile().constraints.lockedFont || 'source-sans',
     });
     genomes.push(g);
@@ -670,7 +878,7 @@ function renderAtlasView() {
       </div>
       <div class="cl-atlas-actions">
         <button class="cl-mini-btn" data-at-lock="${idx}" title="锁定这套排版，只换配色与材质">锁此排版</button>
-        <button class="cl-mini-btn cl-mini-sky" data-at-keeppal="${idx}" title="锁这套配色，连刷 87 套排版">留色刷全库</button>
+        <button class="cl-mini-btn cl-mini-sky" data-at-keeppal="${idx}" title="锁这套配色，连刷全库排版">留色刷全库</button>
         <button class="cl-mini-btn" data-at-hybrid="${idx}" title="送入双图杂交台母本 A">→ 杂交A</button>
         <button class="cl-mini-btn" data-at-fav="${idx}" title="收藏进精选库并登记原型">★ 收藏</button>
       </div>
@@ -1063,13 +1271,23 @@ function renderXray() {
   const topTopo = Object.entries(prof.residuals || {})
     .filter(([k]) => k.startsWith('topo:'))
     .sort((a, b) => b[1] - a[1])[0];
+  const topZone = Object.entries(prof.residuals || {})
+    .filter(([k]) => k.startsWith('lzone:'))
+    .sort((a, b) => b[1] - a[1])[0];
+  const topHead = Object.entries(prof.residuals || {})
+    .filter(([k]) => k.startsWith('lhead:'))
+    .sort((a, b) => b[1] - a[1])[0];
+  const topZoneName = topZone ? (LAYOUT_ZONES.find((z) => z.id === topZone[0].slice(6))?.name || topZone[0].slice(6)) : '';
+  const topHeadName = topHead ? (LAYOUT_HEADLINES.find((h) => h.id === topHead[0].slice(6))?.name || topHead[0].slice(6)) : '';
   $('xray-diag').innerHTML = `
     <div class="cl-diag-cell"><span>滚动猜中率</span><strong>${gs.total ? `${gs.hits}/${gs.total} (${Math.round(gs.ratio * 100)}%)` : '--'}</strong></div>
     <div class="cl-diag-cell"><span>多峰 RBF 原型</span><strong>${(prof.rbfCenters || []).length} / 6</strong></div>
     <div class="cl-diag-cell"><span>左右位偏置 b_pos</span><strong>${(prof.posBias || 0) >= 0 ? '+' : ''}${(prof.posBias || 0).toFixed(2)}</strong></div>
     <div class="cl-diag-cell"><span>漂移 CUSUM / 次数</span><strong>${(prof.cusumS || 0).toFixed(2)} / ${prof.driftEvents || 0}</strong></div>
+    <div class="cl-diag-cell" style="grid-column:1 / 3;"><span>最偏爱封面主构图 (lzone:)</span><strong>${topZone ? `${topZoneName} (${topZone[1] >= 0 ? '+' : ''}${topZone[1].toFixed(2)})` : '盲选几轮后自动显现'}</strong></div>
+    <div class="cl-diag-cell" style="grid-column:1 / 3;"><span>最偏爱标题排法 (lhead:)</span><strong>${topHead ? `${topHeadName} (${topHead[1] >= 0 ? '+' : ''}${topHead[1].toFixed(2)})` : '盲选几轮后自动显现'}</strong></div>
     <div class="cl-diag-cell" style="grid-column:1 / 3;"><span>最偏爱空间拓扑 (topo:)</span><strong>${topTopo ? `${getTopologyMeta(topTopo[0].slice(5)).name} (${topTopo[1] >= 0 ? '+' : ''}${topTopo[1].toFixed(2)})` : '尚未显著分化'}</strong></div>
-    <div class="cl-diag-cell" style="grid-column:1 / 3;"><span>最偏爱骨架残差 (arch:)</span><strong>${topRes ? `${getArchetype(topRes[0].slice(5)).name} (${topRes[1] >= 0 ? '+' : ''}${topRes[1].toFixed(2)})` : '尚未显著分化'}</strong></div>
+    <div class="cl-diag-cell" style="grid-column:1 / 3;"><span>最偏爱经典骨架 (arch:)</span><strong>${topRes ? `${getArchetype(topRes[0].slice(5)).name} (${topRes[1] >= 0 ? '+' : ''}${topRes[1].toFixed(2)})` : '尚未显著分化'}</strong></div>
   `;
 
   $('input-explore').value = String(Math.round(prof.exploration * 100));
@@ -1123,11 +1341,24 @@ function populateStaticControls() {
   fillSynthSelect('synth-scale', SYNTH_SCALES);
   fillSynthSelect('synth-ornament', SYNTH_ORNAMENTS);
 
-  // Default UI blind-pick blends 105 handcrafted + 16-placement Director's Cut infinite synthesizer (0.42)
+  // v2.0 Populate 5-axis 311,040 Pure-Structural Cover Layout Catalog filters
+  const fillCatalogSelect = (elId, items, allLabel) => {
+    const el = $(elId);
+    if (!el) return;
+    el.innerHTML = `<option value="">${allLabel}</option>` + items.map((x) => `<option value="${x.id}">${x.name}</option>`).join('');
+  };
+  fillCatalogSelect('cat-zone', LAYOUT_ZONES, '全部主构图 (36)');
+  fillCatalogSelect('cat-headline', LAYOUT_HEADLINES, '全部标题排法 (18)');
+  fillCatalogSelect('cat-frame', LAYOUT_FRAMES, '全部画框形态 (10)');
+  fillCatalogSelect('cat-chrome', LAYOUT_CHROMES, '全部杂志边栏 (8)');
+  fillCatalogSelect('cat-space', LAYOUT_SPACES, '全部留白比例 (6)');
+
+  // v2.0 Default UI blind-pick blends 72% 311,040 Pure-Structural Cover Catalog + 28% 105 Handcrafted Classics
   const prof = activeProfile();
-  if (prof.constraints.synthRate === undefined) {
-    prof.constraints.synthRate = 0.42;
-    prof.constraints.directorCut = true;
+  if (prof.constraints.catalogRate === undefined) {
+    prof.constraints.catalogRate = 0.72;
+    prof.constraints.synthRate = 0;
+    prof.constraints.directorCut = false;
   }
   syncDuelSynthPills();
   syncSynthBenchControls();
@@ -1137,13 +1368,18 @@ function populateStaticControls() {
 
 function syncDuelSynthPills() {
   const c = activeProfile().constraints;
-  const rate = c.synthRate ?? 0.42;
+  const cRate = c.catalogRate ?? 0;
+  const sRate = c.synthRate ?? 0;
   const dir = Boolean(c.directorCut);
   document.querySelectorAll('#duel-synth-pills .cl-pill-btn').forEach((b) => {
-    const v = Number(b.dataset.synthRate);
+    const bc = Number(b.dataset.catalogRate || 0);
+    const bs = Number(b.dataset.synthRate || 0);
     const bDir = b.dataset.director === '1';
-    const isMixed = v > 0 && v < 0.99 && rate > 0 && rate < 0.99;
-    const match = v === 0 ? rate === 0 : (isMixed || Math.abs(v - rate) < 0.05) && bDir === dir;
+    let match = false;
+    if (bc >= 0.99) match = cRate >= 0.99;
+    else if (bc > 0) match = cRate > 0 && cRate < 0.99;
+    else if (bs >= 0.99) match = cRate === 0 && sRate >= 0.99 && bDir === dir;
+    else match = cRate === 0 && sRate === 0;
     b.classList.toggle('active', match);
   });
 }
@@ -1584,6 +1820,9 @@ function syncExpressionBar() {
   if ($('expr-totem-select')) $('expr-totem-select').value = state.copy.totemId || '';
   if ($('expr-media-style')) $('expr-media-style').value = state.copy.mediaStyle || 'original';
   if ($('expr-title')) $('expr-title').value = mode === 'pure-abstract' ? '' : (state.copy.title || '');
+  if ($('expr-quick-title') && document.activeElement !== $('expr-quick-title')) {
+    $('expr-quick-title').value = mode === 'pure-abstract' ? '' : (state.copy.title || '');
+  }
   if ($('expr-focal-text')) {
     $('expr-focal-text').value = state.copy.focalMode === 'metric' ? (state.copy.bigNum || '') : (state.copy.glyph || '');
   }
@@ -1697,6 +1936,7 @@ function renderUploadedMediaThumbs() {
 function switchContentMode(modeId) {
   const meta = getContentModeMeta(modeId);
   state.copy.contentMode = meta.id;
+  state.copy._v2ModeSet = true;
   state.copy.focalMode =
     meta.id === 'media-showcase'
       ? 'user-image'
@@ -2000,7 +2240,7 @@ function wireEvents() {
 
   if ($('btn-duel-text-preview')) {
     $('btn-duel-text-preview').onclick = () => {
-      const nextMode = (state.copy.contentMode || 'pure-abstract') === 'pure-abstract' ? 'poetic-essay' : 'pure-abstract';
+      const nextMode = (state.copy.contentMode || 'cover-editorial') === 'pure-abstract' ? 'cover-editorial' : 'pure-abstract';
       switchContentMode(nextMode);
     };
   }
@@ -2032,18 +2272,28 @@ function wireEvents() {
   if ($('btn-open-atlas-quick')) $('btn-open-atlas-quick').onclick = () => switchView('atlas');
   if ($('btn-open-synth-quick')) $('btn-open-synth-quick').onclick = () => switchView('synth');
 
-  // v3.0/v3.1 Duel Infinite Synthesizer & Director's Cut Events
+  // v2.0 Duel Layout Pool Switcher (311k Pure-Structural Catalog / 105 Classics / Director Synth)
   document.querySelectorAll('#duel-synth-pills .cl-pill-btn').forEach((btn) => {
     btn.onclick = () => {
-      const rate = Number(btn.dataset.synthRate);
+      const cRate = Number(btn.dataset.catalogRate || 0);
+      const sRate = Number(btn.dataset.synthRate || 0);
       const isDir = btn.dataset.director === '1';
-      activeProfile().constraints.synthRate = rate;
-      activeProfile().constraints.directorCut = isDir;
+      const prof = activeProfile();
+      prof.constraints.catalogRate = cRate;
+      prof.constraints.synthRate = sRate;
+      prof.constraints.directorCut = isDir;
       persistActiveProfile();
       syncDuelSynthPills();
       nextDuel();
-      const label = rate === 0 ? '仅 87 套手作经典' : isDir && rate >= 1 ? '导演特调无限模式 ∞（无框呼吸+电影光影）' : rate >= 1 ? '纯无限合成模式 ∞' : '混合无限模式（87经典+导演直觉）';
-      showToast(`盲选库已切换：${label}`);
+      const label =
+        cRate >= 0.99
+          ? '纯 311,040 套封面排版总库'
+          : cRate > 0
+            ? '31.1万封面库 + 105手工经典混合进化'
+            : sRate >= 0.99
+              ? '导演特调无限合成模式 ∞'
+              : '105 套手工精排经典';
+      showToast(`盲选排版库已切换：${label}`);
     };
   });
   if ($('btn-synth-director')) {
@@ -2091,9 +2341,104 @@ function wireEvents() {
   $('btn-single-mutate').onclick = () => quickSingleGeneMutationDuel();
   $('btn-quick-clear-lock').onclick = () => clearQuickLocks();
 
+  // v2.0 311,040 Cover Layout Catalog + 105 Classic Atlas Events
+  document.querySelectorAll('#atlas-mode-pills .cl-pill-btn').forEach((btn) => {
+    btn.onclick = () => {
+      state.atlasMode = btn.dataset.atlasMode === 'classic' ? 'classic' : 'catalog';
+      renderAtlasView();
+    };
+  });
+  if ($('btn-catalog-favs')) {
+    $('btn-catalog-favs').onclick = () => {
+      state.catalogFilter.favoritesOnly = !state.catalogFilter.favoritesOnly;
+      if (state.catalogFilter.favoritesOnly) state.catalogFilter.zone = '';
+      state.catalogPinnedId = '';
+      state.catalogPage = 1;
+      renderAtlasView();
+      showToast(state.catalogFilter.favoritesOnly ? '已切到 ♥ 私心最爱 8 套压箱底主构图！' : '已恢复全部 36 套主构图（311,040 套）');
+    };
+  }
+  if ($('btn-atlas-wireframe')) {
+    $('btn-atlas-wireframe').onclick = () => {
+      state.atlasWireframe = !state.atlasWireframe;
+      renderAtlasView();
+      showToast(state.atlasWireframe ? '已开启纯黑白线框视图：零色彩干扰直比排版结构' : '已恢复彩色样板预览');
+    };
+  }
+  if ($('btn-catalog-shuffle')) {
+    $('btn-catalog-shuffle').onclick = () => {
+      state.catalogSeedOffset = (state.catalogSeedOffset + 1 + Math.floor(Math.random() * 17)) % 9973;
+      state.catalogPinnedId = '';
+      renderAtlasView();
+    };
+  }
+  const bindCatSelect = (elId, key) => {
+    const el = $(elId);
+    if (!el) return;
+    el.onchange = (e) => {
+      state.catalogFilter[key] = e.target.value || '';
+      if (key === 'zone' && state.catalogFilter.zone) state.catalogFilter.favoritesOnly = false;
+      state.catalogPinnedId = '';
+      state.catalogPage = 1;
+      renderAtlasView();
+    };
+  };
+  bindCatSelect('cat-zone', 'zone');
+  bindCatSelect('cat-headline', 'headline');
+  bindCatSelect('cat-frame', 'frame');
+  bindCatSelect('cat-chrome', 'chrome');
+  bindCatSelect('cat-space', 'space');
+
+  const triggerCatalogJump = () => {
+    const raw = $('cat-jump-input')?.value?.trim();
+    if (!raw) return;
+    const layoutId = catalogNumToLayoutId(raw);
+    const sp = decodeLayoutCatalogId(layoutId);
+    state.atlasMode = 'catalog';
+    state.catalogPinnedId = layoutId;
+    renderAtlasView();
+    showToast(`已直达排版 ${sp.catalogCode}（${LAYOUT_ZONES[sp.indices[0]].short} × ${LAYOUT_HEADLINES[sp.indices[1]].short}）`);
+  };
+  if ($('btn-cat-jump')) $('btn-cat-jump').onclick = triggerCatalogJump;
+  if ($('cat-jump-input')) {
+    $('cat-jump-input').onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        triggerCatalogJump();
+      }
+    };
+  }
+  if ($('btn-cat-reset')) {
+    $('btn-cat-reset').onclick = () => {
+      state.catalogFilter = { zone: '', headline: '', frame: '', chrome: '', space: '', favoritesOnly: false };
+      state.catalogPinnedId = '';
+      state.catalogPage = 1;
+      if ($('cat-jump-input')) $('cat-jump-input').value = '';
+      renderAtlasView();
+      showToast('已重置 5 轴筛选，回到全部 311,040 套封面排版');
+    };
+  }
+  if ($('btn-cat-prev')) {
+    $('btn-cat-prev').onclick = () => {
+      if (state.catalogPage > 1) {
+        state.catalogPage -= 1;
+        state.catalogPinnedId = '';
+        renderAtlasView();
+      }
+    };
+  }
+  if ($('btn-cat-next')) {
+    $('btn-cat-next').onclick = () => {
+      state.catalogPage += 1;
+      state.catalogPinnedId = '';
+      renderAtlasView();
+    };
+  }
+
   if ($('btn-atlas-pal-mode')) {
     $('btn-atlas-pal-mode').onclick = () => {
       state.atlasUseCurrentPal = !state.atlasUseCurrentPal;
+      if (state.atlasUseCurrentPal) state.atlasWireframe = false;
       renderAtlasView();
     };
   }
@@ -2396,6 +2741,9 @@ function wireEvents() {
 
     const keptFavs = clearFavs ? [] : JSON.parse(JSON.stringify(prevFavs));
     const fresh = createTasteProfile({ id: prof.id, name: prof.name, favorites: keptFavs });
+    fresh.constraints.catalogRate = 0.72;
+    fresh.constraints.synthRate = 0;
+    fresh.constraints.directorCut = false;
     Object.assign(prof, fresh);
 
     state.duel = null;
@@ -2623,21 +2971,26 @@ function wireEvents() {
       refreshActiveView();
     };
   }
+  const applyQuickTitle = (v) => {
+    state.copy.title = v;
+    const punchPart = v.includes('|') ? v.split('|').slice(1).join('').trim() : v;
+    state.copy.titleShort = (punchPart || v).replace(/\|/g, '').slice(0, 8);
+    state.copy.hideTitle = !v.trim();
+    state.copy._userEdited = true;
+    state.copy._v2ModeSet = true;
+    if (state.copy.contentMode === 'pure-abstract' && v.trim()) {
+      state.copy.contentMode = 'cover-editorial';
+    }
+    saveLocal();
+    syncCopyInputs();
+    syncExpressionBar();
+    refreshActiveView();
+  };
   if ($('expr-title')) {
-    $('expr-title').oninput = (e) => {
-      const v = e.target.value;
-      state.copy.title = v;
-      state.copy.titleShort = v.replace(/\|/g, '').slice(0, 6);
-      state.copy.hideTitle = !v.trim();
-      state.copy._userEdited = true;
-      if (state.copy.contentMode === 'pure-abstract' && v.trim()) {
-        state.copy.contentMode = 'free-custom';
-      }
-      saveLocal();
-      syncCopyInputs();
-      syncExpressionBar();
-      refreshActiveView();
-    };
+    $('expr-title').oninput = (e) => applyQuickTitle(e.target.value);
+  }
+  if ($('expr-quick-title')) {
+    $('expr-quick-title').oninput = (e) => applyQuickTitle(e.target.value);
   }
   if ($('expr-focal-text')) {
     $('expr-focal-text').oninput = (e) => {
@@ -2716,7 +3069,7 @@ async function bootstrap() {
         const health = await res.json();
         state.serverMode = true;
         state.fontSources = health.fonts || [];
-        $('mode-badge').textContent = `本地服务 v${APP_VERSION} · 导演直觉∞`;
+        $('mode-badge').textContent = `本地服务 v${APP_VERSION} · 31.1万排版库`;
 
         for (const f of state.fontSources) {
           if (f.isCustom) {
@@ -2769,7 +3122,7 @@ async function bootstrap() {
       state.serverMode = false;
     }
   } else {
-    $('mode-badge').textContent = `离线单文件 v${APP_VERSION} · 导演直觉∞`;
+    $('mode-badge').textContent = `离线单文件 v${APP_VERSION} · 31.1万排版库`;
   }
 
   activeProfile();

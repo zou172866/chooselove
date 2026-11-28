@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>ChooseLove v1.3 · 105 套原创排版 × 16 构图导演直觉无限合成器</title>
+  <title>ChooseLove v2.0 · 31.1 万+ 纯结构封面排版库 × 小红书 3:4 工作台</title>
   <link rel="stylesheet" href="/ui/styles.css"/>
 </head>
 <body>
@@ -23,8 +23,8 @@
 
       <nav class="cl-tabs" role="tablist" aria-label="工作台视图">
         <button class="cl-tab active" data-view="duel" role="tab">盲选进化</button>
+        <button class="cl-tab" data-view="atlas" role="tab">排版总库 (31.1万+)</button>
         <button class="cl-tab" data-view="synth" role="tab">无限合成器 (∞)</button>
-        <button class="cl-tab" data-view="atlas" role="tab">排版图鉴 (105)</button>
         <button class="cl-tab" data-view="slider" role="tab">1D 微调滑块</button>
         <button class="cl-tab" data-view="hybrid" role="tab">双图杂交台</button>
         <button class="cl-tab" data-view="inspiration" role="tab">灵感盲选</button>
@@ -44,15 +44,21 @@
     <!-- v2.3 Global Content Liberation / Expression Bar -->
     <div id="expression-bar" class="cl-expr-bar" aria-label="内容表达自由栏">
       <div class="cl-expr-left">
-        <span class="cl-expr-label">内容表达</span>
+        <span class="cl-expr-label">封面表达</span>
         <div id="expr-mode-pills" class="cl-expr-pills">
-          <button class="cl-pill-btn active" data-cmode="pure-abstract" title="零业务文案与数字干扰，纯靠构图、色域与质感盲选审美">纯抽象审美</button>
-          <button class="cl-pill-btn" data-cmode="poetic-essay" title="哲思散文、视觉诗与电影感海报，无大数字、无按钮">诗意视觉</button>
-          <button class="cl-pill-btn" data-cmode="media-showcase" title="用你的照片、插画或 AI 生图做主视觉，融入 87 套排版">我的图片</button>
-          <button class="cl-pill-btn" data-cmode="editorial-life" title="读书笔记、黑胶音乐、播客、影评与日常金句">随笔音乐</button>
+          <button class="cl-pill-btn active" data-cmode="cover-editorial" title="小红书 3:4 爆款真实中文封面排版示范（零促销杂标）">小红书封面</button>
+          <button class="cl-pill-btn" data-cmode="pure-abstract" title="零业务文案与数字干扰，纯靠构图、色域与质感盲选审美">纯抽象</button>
+          <button class="cl-pill-btn" data-cmode="poetic-essay" title="哲思散文、视觉诗与电影感海报，无大数字、无按钮">诗意</button>
+          <button class="cl-pill-btn" data-cmode="media-showcase" title="用你的照片、插画或 AI 生图做主视觉，融入 31.1 万套排版">我的图片</button>
+          <button class="cl-pill-btn" data-cmode="editorial-life" title="读书笔记、黑胶音乐、播客、影评与日常金句">随笔</button>
           <button class="cl-pill-btn" data-cmode="data-promo" title="原版科技实测与商业拆解数据封面 (46% / $120K)">数据卡</button>
-          <button class="cl-pill-btn" data-cmode="free-custom" title="不限题材，每个文字槽、主图、单字、数字与角标均可自由开关">自由定制</button>
+          <button class="cl-pill-btn" data-cmode="free-custom" title="不限题材，每个文字槽、主图、单字、数字与角标均可自由开关">自由</button>
         </div>
+      </div>
+
+      <div class="cl-expr-title-wrap">
+        <span class="cl-expr-label">我的标题</span>
+        <input id="expr-quick-title" class="cl-input-sm cl-expr-quick-title" type="text" placeholder="输入封面标题（用 | 分两行，如：别再乱堆元素|留白才是高级感）"/>
       </div>
 
       <div class="cl-expr-actions">
@@ -131,13 +137,13 @@
               <button class="cl-pill-btn" data-aspect="16:9">16:9 B站</button>
             </div>
             <div class="cl-mode-toggles">
-              <div class="cl-aspect-pills" id="duel-synth-pills" title="控制盲选库：105 经典 / 混合无限 / 纯无限 / 导演特调（16 构图 × 12 切分，自动防重复冷却）">
-                <button class="cl-pill-btn" data-synth-rate="0" data-director="0">105经典</button>
-                <button class="cl-pill-btn active" data-synth-rate="0.42" data-director="1">混合无限∞</button>
-                <button class="cl-pill-btn" data-synth-rate="1" data-director="0">纯无限∞</button>
-                <button class="cl-pill-btn" data-synth-rate="1" data-director="1">导演特调∞</button>
+              <div class="cl-aspect-pills" id="duel-synth-pills" title="切换盲选排版源：31.1万纯结构封面库 / 纯31.1万排版 / 105手工经典 / 导演合成∞（均自动防重复冷却）">
+                <button class="cl-pill-btn active" data-catalog-rate="0.72" data-synth-rate="0" data-director="0">31.1万封面库</button>
+                <button class="cl-pill-btn" data-catalog-rate="1" data-synth-rate="0" data-director="0">纯31.1万排版</button>
+                <button class="cl-pill-btn" data-catalog-rate="0" data-synth-rate="0" data-director="0">105手工经典</button>
+                <button class="cl-pill-btn" data-catalog-rate="0" data-synth-rate="1" data-director="1">导演合成∞</button>
               </div>
-              <button id="btn-duel-text-preview" class="cl-pill-btn" title="一键在「纯抽象轮廓」与「诗意真实文字排版」之间切换，直观对比文字层级差异">文字实感</button>
+              <button id="btn-duel-text-preview" class="cl-pill-btn active" title="一键在「小红书真实中文封面排版」与「纯抽象轮廓」之间切换">文字实感 ✓</button>
               <button id="btn-feed-180" class="cl-pill-btn" title="切换小红书双列 180px 信息流实感预览">180px 信息流</button>
               <button id="btn-quad-mode" class="cl-pill-btn" title="切换 2x2 四图 Plackett-Luce 快刷模式 (快捷键 1/2/3/4)">2×2 四图快刷</button>
               <span id="duel-prob" class="cl-muted-mono">GH-BALD 精确重拟合</span>
@@ -215,8 +221,8 @@
             <button id="btn-lock-pal-swap-arch" class="cl-mini-btn" title="锁定当前配色，只换排版骨架 (W)">W 留色换排版</button>
             <button id="btn-single-mutate" class="cl-mini-btn" title="保留主体，只突变 1 个基因对决 (E)">E 单基因微变</button>
             <button id="btn-fav-space" class="cl-mini-btn" title="收藏左图并登记多峰原型 (Space)">Space 收藏原型</button>
-            <button id="btn-open-atlas-quick" class="cl-mini-btn" title="打开全部 105 套空间排版图鉴">浏览 105 套排版图鉴</button>
-            <button id="btn-open-synth-quick" class="cl-mini-btn cl-mini-sky" title="进入无限乐高排版合成器，921万+组合无限刷">打开无限合成器 (∞) →</button>
+            <button id="btn-open-atlas-quick" class="cl-mini-btn cl-mini-sky" title="打开 311,040 套纯结构封面排版总库与 105 套手工经典">逛 31.1万+ 排版总库 →</button>
+            <button id="btn-open-synth-quick" class="cl-mini-btn" title="进入无限乐高排版合成器，921万+氛围组合无限刷">无限合成器 (∞)</button>
             <button id="btn-quick-clear-lock" class="cl-mini-btn" style="display:none;">✕ 解除快捷锁定</button>
           </div>
         </section>
@@ -243,7 +249,7 @@
               <select id="synth-partition" class="cl-select-sm"></select>
             </div>
             <div class="cl-synth-slot" data-axis="placement">
-              <div class="cl-synth-slot-head"><span>2. 视线流向 (8)</span><button class="cl-lock-pill" data-synth-lock="placement" title="锁定/解锁视线流向">随机</button></div>
+              <div class="cl-synth-slot-head"><span>2. 视线流向 (16)</span><button class="cl-lock-pill" data-synth-lock="placement" title="锁定/解锁视线流向">随机</button></div>
               <select id="synth-placement" class="cl-select-sm"></select>
             </div>
             <div class="cl-synth-slot" data-axis="surface">
@@ -275,20 +281,66 @@
           <div id="synth-grid" class="cl-atlas-grid"></div>
         </section>
 
-        <!-- VIEW 1B: 87-LAYOUT SPATIAL TOPOLOGY ATLAS -->
+        <!-- VIEW 1B: 311,040 PURE-STRUCTURAL COVER LAYOUT CATALOG + 105 HANDCRAFTED ATLAS -->
         <section id="view-atlas" class="cl-view">
           <div class="cl-panel-head">
             <div>
-              <h2>排版图鉴 · 87 套破格空间排版库</h2>
-              <p class="cl-sub">按 7 大空间拓扑或「私藏特调 20 套 / GitHub 破格 12 套」一键筛选实图预览；看中任意排版或配色，一键送入盲选进化或杂交台。</p>
+              <h2 id="atlas-heading">封面排版总库 · 311,040 套纯结构排版（不含换色）</h2>
+              <p class="cl-sub" id="atlas-sub">36 主构图（含 8 套私心最爱）× 18 标题排法（含 2 套私心最爱）× 10 画框 × 8 边栏 × 6 留白 = 311,040 套真实结构排版；支持顶部输入自己的标题实时预览、按 5 轴筛选与编号 L-000001～L-311040 秒直达。</p>
             </div>
             <div class="cl-btn-row">
-              <button id="btn-atlas-pal-mode" class="cl-pill-btn" title="切换图鉴配色：统一套用当前盲选配色 vs 展示丰富样板配色">统一套用当前配色</button>
+              <div class="cl-aspect-pills" id="atlas-mode-pills">
+                <button class="cl-pill-btn active" data-atlas-mode="catalog">31.1万 封面排版库</button>
+                <button class="cl-pill-btn" data-atlas-mode="classic">105 套手工经典</button>
+              </div>
+              <button id="btn-catalog-favs" class="cl-pill-btn cl-btn-fav-pill" title="一键筛选我私心最爱的 8 套压箱底主构图">♥ 私心最爱精选</button>
+              <button id="btn-atlas-wireframe" class="cl-pill-btn" title="切换纯黑白灰无色排版视图，零色彩干扰直看结构差异">黑白线框比排版</button>
+              <button id="btn-atlas-pal-mode" class="cl-pill-btn" title="切换图鉴配色：统一套用当前盲选配色 vs 展示丰富样板配色">统一当前配色</button>
+              <button id="btn-catalog-shuffle" class="cl-btn cl-btn-primary" title="随机换一批全新 12 套排版组合">🎲 换一批 12 套</button>
               <button id="btn-atlas-lock-topo" class="cl-btn cl-btn-sky" style="display:none;">锁定当前筛选拓扑刷盲选</button>
             </div>
           </div>
 
-          <div id="atlas-filter-pills" class="cl-atlas-filters"></div>
+          <!-- 5-Axis Structural Filter + L-XXXXXX Direct Code Jump + Pagination -->
+          <div id="catalog-controls" class="cl-catalog-controls">
+            <div class="cl-catalog-filters">
+              <label class="cl-catalog-slot">
+                <span>1. 主构图骨架 (36)</span>
+                <select id="cat-zone" class="cl-select-sm"></select>
+              </label>
+              <label class="cl-catalog-slot">
+                <span>2. 标题排法 (18)</span>
+                <select id="cat-headline" class="cl-select-sm"></select>
+              </label>
+              <label class="cl-catalog-slot">
+                <span>3. 视觉画框 (10)</span>
+                <select id="cat-frame" class="cl-select-sm"></select>
+              </label>
+              <label class="cl-catalog-slot">
+                <span>4. 杂志边栏 (8)</span>
+                <select id="cat-chrome" class="cl-select-sm"></select>
+              </label>
+              <label class="cl-catalog-slot">
+                <span>5. 留白比例 (6)</span>
+                <select id="cat-space" class="cl-select-sm"></select>
+              </label>
+            </div>
+            <div class="cl-catalog-bar">
+              <div class="cl-catalog-jump">
+                <span class="cl-expr-label">编号直达</span>
+                <input id="cat-jump-input" class="cl-input-sm mono" style="width:142px;" placeholder="L-048291 或 48291"/>
+                <button id="btn-cat-jump" class="cl-mini-btn cl-mini-sky">直达</button>
+                <button id="btn-cat-reset" class="cl-mini-btn">重置筛选</button>
+              </div>
+              <div class="cl-cat-pager">
+                <span id="cat-hit-summary" class="cl-muted-mono">命中 311,040 / 311,040 套 · 第 1 / 25,920 页</span>
+                <button id="btn-cat-prev" class="cl-mini-btn">← 上一页</button>
+                <button id="btn-cat-next" class="cl-mini-btn">下一页 →</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="atlas-filter-pills" class="cl-atlas-filters" style="display:none;"></div>
           <div id="atlas-grid" class="cl-atlas-grid"></div>
         </section>
 

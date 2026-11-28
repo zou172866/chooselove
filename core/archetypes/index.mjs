@@ -12,6 +12,7 @@ import { LAYOUTS_MASTER_ARCHETYPES } from './layouts_master.mjs';
 import { LAYOUTS_SIGNATURE_ARCHETYPES } from './layouts_signature.mjs';
 import { LAYOUTS_ATELIER_ARCHETYPES } from './layouts_atelier.mjs';
 import { isSynthArchetypeId, resolveSynthArchetype } from '../layout_synthesizer.mjs';
+import { isLayoutCatalogId, resolveLayoutCatalogArchetype } from '../layout_catalog.mjs';
 
 export const ARCHETYPE_FAMILIES = [
   { id: 'tech-retro', name: '现代科技与复古 OS' },
@@ -70,6 +71,7 @@ for (const a of ALL_ARCHETYPES) {
 }
 
 export function getArchetype(id) {
+  if (isLayoutCatalogId(id)) return resolveLayoutCatalogArchetype(id);
   if (isSynthArchetypeId(id)) return resolveSynthArchetype(id);
   return ARCHETYPE_MAP.get(id) || ALL_ARCHETYPES[0];
 }

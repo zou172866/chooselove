@@ -18,6 +18,7 @@
 
 import { hexToOklch, normalizeHex } from './color_engine.mjs';
 import { isSynthArchetypeId, getSynthHarmonyTag } from './layout_synthesizer.mjs';
+import { isLayoutCatalogId, getLayoutCatalogHarmonyTag } from './layout_catalog.mjs';
 
 const AXIS_TAU = {
   era: 1.25,
@@ -345,6 +346,7 @@ export function evaluateHarmony(genome) {
   const archId = genome?.archetypeId;
   const archTag =
     ARCHETYPE_HARMONY_TAGS[archId] ||
+    (isLayoutCatalogId(archId) ? getLayoutCatalogHarmonyTag(archId) : null) ||
     (isSynthArchetypeId(archId) ? getSynthHarmonyTag(archId) : null) ||
     { era: 0, culture: 0, energy: 0.3, finish: 'flat', hand: 0.6 };
   const palTag = getPaletteHarmonyTag(genome?.palette);

@@ -54,6 +54,24 @@ import {
 import { evaluateHarmony, ARCHETYPE_HARMONY_TAGS } from '../core/harmony.mjs';
 import { MACRO_GRAMMARS, grammarEntropy } from '../core/grammars.mjs';
 import {
+  LAYOUT_ZONES,
+  LAYOUT_HEADLINES,
+  LAYOUT_FRAMES,
+  LAYOUT_CHROMES,
+  LAYOUT_SPACES,
+  LAYOUT_CATALOG_TOTAL,
+  isLayoutCatalogId,
+  encodeLayoutCatalogId,
+  decodeLayoutCatalogId,
+  layoutIdToCatalogNum,
+  catalogNumToLayoutId,
+  formatCatalogCode,
+  countFilteredLayouts,
+  queryLayoutCatalogPage,
+  crossbreedLayoutCatalogIds,
+  mutateLayoutCatalogId,
+} from '../core/layout_catalog.mjs';
+import {
   FONT_PERSONALITIES,
   getFontPersonality,
   getAllFontPersonalities,
@@ -746,7 +764,7 @@ test('8. Lossless v2 --sref & --p Round-Trip, Hybridization & DESIGN.md / CSS To
   assert.ok(
     md.includes('# DESIGN.md') &&
       md.includes(`ChooseLove v${APP_VERSION}`) &&
-      !md.includes('ChooseLove v2.0') &&
+      !md.includes('ChooseLove v2.2') &&
       md.includes('--p CLP1_') &&
       md.includes('100% 免费商用开源字体')
   );
@@ -893,8 +911,8 @@ test('10. v1.0 Decoupled topo: Layout Residual Learning, Cross-Topology Explorat
   assert.ok((monoProf.residuals['topo:side-split'] || 0) > 0, `Residual majorizer sign-flipped on 24 repeated duels: ${monoProf.residuals['topo:side-split']}`);
 });
 
-test('11. v1.0 Content Liberation: Pure-Abstract Zero Promo Leak, 12 Totems, User Media & Palette Extraction (All 87 Archetypes)', () => {
-  assert.equal(CONTENT_MODES.length, 6, `Expected 6 content modes, got ${CONTENT_MODES.length}`);
+test('11. v2.0 Content Liberation: 7 Modes, Pure-Abstract Zero Promo Leak, 12 Totems, User Media & Palette Extraction', () => {
+  assert.equal(CONTENT_MODES.length, 7, `Expected 7 content modes, got ${CONTENT_MODES.length}`);
   assert.equal(FOCAL_ART_TOTEMS.length, 12, `Expected 12 vector focal totems, got ${FOCAL_ART_TOTEMS.length}`);
 
   const promoLeakRe = /反重力|偷吃|46%|免费开源|开源一键防/;
@@ -1599,4 +1617,111 @@ test('19. Anti-Repetition Cooldown, Fair 105-Archetype Exposure & 16-Placement D
       assert.ok(frag.html.length > 200 && !frag.html.includes('NaN'), `Broken render for ${pl.id} (${aspect})`);
     }
   }
+});
+
+test('20. v2.0 311,040 Pure-Structural Cover Layout Catalog: Bijection, Exhaustive Render, 5-Axis Bayesian Learning & <= 3.0ms Latency', () => {
+  // 1) Exact 5-axis capacity & curated personal favorites count
+  assert.equal(LAYOUT_ZONES.length, 36);
+  assert.equal(LAYOUT_HEADLINES.length, 18);
+  assert.equal(LAYOUT_FRAMES.length, 10);
+  assert.equal(LAYOUT_CHROMES.length, 8);
+  assert.equal(LAYOUT_SPACES.length, 6);
+  assert.equal(LAYOUT_CATALOG_TOTAL, 311040);
+  assert.equal(LAYOUT_ZONES.filter((z) => z.favorite).length, 8);
+  assert.equal(LAYOUT_HEADLINES.filter((h) => h.favorite).length, 2);
+  assert.equal(countFilteredLayouts({ favoritesOnly: true }), 8 * 18 * 10 * 8 * 6);
+
+  // 2) Exact 1-to-1 bijection across boundaries + 100 sampled indices (L-000001..L-311040 <-> layout:<5-char>)
+  const probeNums = [1, 2, 6, 48, 480, 8640, 48291, 155520, 311039, 311040];
+  const rng = createMulberry32(20260409);
+  for (let i = 0; i < 100; i++) probeNums.push(1 + Math.floor(rng() * LAYOUT_CATALOG_TOTAL));
+  for (const num of probeNums) {
+    const lid = catalogNumToLayoutId(num);
+    assert.ok(isLayoutCatalogId(lid) && lid.length === 12, `Bad layout ID ${lid}`);
+    assert.equal(layoutIdToCatalogNum(lid), num, `Round-trip mismatch for #${num}`);
+    const dec = decodeLayoutCatalogId(lid);
+    assert.equal(dec.catalogCode, formatCatalogCode(num));
+    assert.equal(catalogNumToLayoutId(dec.catalogCode), lid);
+    assert.equal(encodeLayoutCatalogId(dec), lid);
+  }
+
+  // 3) Coprime scatter pagination: Page 1 must show 12 distinct zones & 12 distinct headlines
+  const page1 = queryLayoutCatalogPage({}, 1, 12, 0);
+  assert.equal(page1.total, LAYOUT_CATALOG_TOTAL);
+  assert.equal(page1.items.length, 12);
+  assert.equal(new Set(page1.items.map((x) => x.spec.zone)).size, 12, 'Page 1 must span 12 distinct zones');
+  assert.equal(new Set(page1.items.map((x) => x.spec.headline)).size, 12, 'Page 1 must span 12 distinct headlines');
+
+  // 4) Exhaustive render check: all 36 zones x 4 aspects (144) + all 18 headlines (3:4 + pure-abstract)
+  for (let zi = 0; zi < LAYOUT_ZONES.length; zi++) {
+    const lid = encodeLayoutCatalogId({
+      zone: LAYOUT_ZONES[zi].id,
+      headline: LAYOUT_HEADLINES[zi % LAYOUT_HEADLINES.length].id,
+      frame: LAYOUT_FRAMES[zi % LAYOUT_FRAMES.length].id,
+      chrome: LAYOUT_CHROMES[zi % LAYOUT_CHROMES.length].id,
+      space: LAYOUT_SPACES[zi % LAYOUT_SPACES.length].id,
+    });
+    const g = createGenome({ seed: 2000 + zi, archetypeId: lid, palette: P[zi % P.length] });
+    for (const aspect of ['3:4', '9:16', '4:3', '16:9']) {
+      const frag = renderCoverFragment(
+        g,
+        { contentMode: 'cover-editorial', title: '别再乱堆元素了|留白才是高级感的开关', _userEdited: true },
+        { aspect }
+      );
+      assert.ok(frag.html.length > 220, `Empty render for zone ${LAYOUT_ZONES[zi].id} (${aspect})`);
+      assert.ok(!frag.html.includes('NaN'), `NaN leak in zone ${LAYOUT_ZONES[zi].id} (${aspect})`);
+      assert.ok(!/font-style\s*:\s*italic/i.test(frag.html + frag.css), `Fake italic in zone ${LAYOUT_ZONES[zi].id}`);
+    }
+  }
+  for (let hi = 0; hi < LAYOUT_HEADLINES.length; hi++) {
+    const lid = encodeLayoutCatalogId({ zone: 0, headline: hi, frame: hi % 10, chrome: hi % 8, space: hi % 6 });
+    const g = createGenome({ seed: 3000 + hi, archetypeId: lid, palette: P[hi % P.length] });
+    const fragText = renderCoverFragment(
+      g,
+      { contentMode: 'cover-editorial', title: '我花3天拆解了|高点击封面的底层结构', _userEdited: true },
+      { aspect: '3:4' }
+    );
+    assert.ok(fragText.html.includes('底层结构') || fragText.html.includes('构'), `Headline ${LAYOUT_HEADLINES[hi].id} missing text`);
+    const fragAbs = renderCoverFragment(g, { contentMode: 'pure-abstract' }, { aspect: '3:4' });
+    assert.ok(!fragAbs.html.includes('反重力') && !fragAbs.html.includes('Token'), `Promo leak in pure-abstract for ${LAYOUT_HEADLINES[hi].id}`);
+  }
+
+  // 5) Crossbreed & mutation preserve valid layout IDs + DESIGN.md Frontmatter exports catalog_code
+  const idA = catalogNumToLayoutId(1001);
+  const idB = catalogNumToLayoutId(290000);
+  const childId = crossbreedLayoutCatalogIds(idA, idB, 0.5);
+  assert.ok(isLayoutCatalogId(childId));
+  const mutId = mutateLayoutCatalogId(idA, rng);
+  assert.ok(isLayoutCatalogId(mutId) && mutId !== idA);
+  const heroCatalog = createGenome({ seed: 2026, archetypeId: idA, palette: P[0] });
+  const md = exportDesignMarkdown(createTasteProfile({ id: 'cat-md' }), [heroCatalog]);
+  const fm = parseDesignMarkdownFrontmatter(md);
+  assert.equal(fm.archetype.catalog_code, formatCatalogCode(1001));
+  assert.equal(fm.archetype.layout_zone, decodeLayoutCatalogId(idA).zone);
+
+  // 6) Pure-catalog 30-round blind-pick diversity, 5-axis residual learning & <= 3.0ms/round latency
+  const catProf = createTasteProfile({ id: 'cat-brain', constraints: { catalogRate: 1.0, synthRate: 0 } });
+  const seenZones = new Set();
+  const seenHeads = new Set();
+  const t0 = performance.now();
+  for (let r = 0; r < 30; r++) {
+    const pair = selectNextPair(catProf, P, { seed: 9100 + r * 53 });
+    assert.ok(isLayoutCatalogId(pair.left.archetypeId) && isLayoutCatalogId(pair.right.archetypeId));
+    const sL = decodeLayoutCatalogId(pair.left.archetypeId);
+    const sR = decodeLayoutCatalogId(pair.right.archetypeId);
+    seenZones.add(sL.zone);
+    seenZones.add(sR.zone);
+    seenHeads.add(sL.headline);
+    seenHeads.add(sR.headline);
+    // Prefer curated favorite zones when present to test lzone: residual convergence
+    const pick = LAYOUT_ZONES[sL.indices[0]].favorite ? 'left' : LAYOUT_ZONES[sR.indices[0]].favorite ? 'right' : (r % 2 === 0 ? 'left' : 'right');
+    recordDuelOutcome(catProf, pair.left, pair.right, pick, { rtMs: 1000 });
+  }
+  const avgMs = (performance.now() - t0) / 30;
+  const maxAllowedMs = 3.0 * CI_LATENCY_MULT;
+  assert.ok(seenZones.size >= 18, `Expected >= 18 unique zones in 30 catalog rounds, got ${seenZones.size}`);
+  assert.ok(seenHeads.size >= 12, `Expected >= 12 unique headlines in 30 catalog rounds, got ${seenHeads.size}`);
+  assert.ok(Object.keys(catProf.residuals || {}).some((k) => k.startsWith('lzone:')), 'Must learn lzone: residuals');
+  assert.ok(Object.keys(catProf.residuals || {}).some((k) => k.startsWith('lhead:')), 'Must learn lhead: residuals');
+  assert.ok(avgMs <= maxAllowedMs, `Catalog mode latency ${avgMs.toFixed(2)}ms/round > ${maxAllowedMs.toFixed(2)}ms`);
 });

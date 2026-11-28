@@ -29,6 +29,13 @@ import {
   crossbreedSynthIds,
   mutateSynthId,
 } from './layout_synthesizer.mjs';
+import {
+  isLayoutCatalogId,
+  decodeLayoutCatalogId,
+  crossbreedLayoutCatalogIds,
+  mutateLayoutCatalogId,
+  randomLayoutCatalogId,
+} from './layout_catalog.mjs';
 import { MATERIAL_SKINS, ANNOTATION_STYLES } from './rough_riso.mjs';
 import { listArtLayers } from './generative_art.mjs';
 import { FONT_PERSONALITIES, TYPO_MODES } from './typography.mjs';
@@ -209,6 +216,11 @@ export function reactionTimeWeight(rtMs) {
  * ========================================================================= */
 function residualPriorVar(key) {
   if (key.startsWith('topo:')) return PRIOR_VAR_RES_TOPO;
+  if (key.startsWith('lzone:')) return 0.26;
+  if (key.startsWith('lhead:')) return 0.22;
+  if (key.startsWith('lframe:')) return 0.14;
+  if (key.startsWith('lspace:')) return 0.12;
+  if (key.startsWith('lchrome:')) return 0.10;
   if (key.startsWith('synth-part:')) return 0.22;
   if (key.startsWith('synth-surf:')) return 0.18;
   if (key.startsWith('synth-frame:')) return 0.15;
@@ -217,6 +229,21 @@ function residualPriorVar(key) {
 
 function genomeResidualKeysResolved(genome, resolvedArch) {
   const topo = resolvedArch?.topology || 'top-title';
+  if (isLayoutCatalogId(genome.archetypeId)) {
+    const s = resolvedArch?.layoutSpec || decodeLayoutCatalogId(genome.archetypeId);
+    return [
+      `topo:${topo}`,
+      `skin:${genome.skinId}`,
+      `art:${genome.artLayerId}`,
+      `col:${genome.palette?.c || 'custom'}`,
+      `font:${genome.fontId}`,
+      `lzone:${s.zone}`,
+      `lhead:${s.headline}`,
+      `lframe:${s.frame}`,
+      `lchrome:${s.chrome}`,
+      `lspace:${s.space}`,
+    ];
+  }
   if (isSynthArchetypeId(genome.archetypeId)) {
     const s = resolvedArch?.synthSpec || decodeSynthSpec(genome.archetypeId);
     return [
@@ -1484,13 +1511,15 @@ export function hybridizeGenomes(genomeA, genomeB, t = 0.5, opts = {}) {
     });
   }
 
-  // Standard cross-layer grafting (plus true 6-axis Lego gene crossbreeding when both parents are synthesized!)
+  // Standard cross-layer grafting (plus true 5-axis catalog / 8-axis synth crossbreeding!)
   const archetypeId =
-    isSynthArchetypeId(genomeA.archetypeId) && isSynthArchetypeId(genomeB.archetypeId)
-      ? crossbreedSynthIds(genomeA.archetypeId, genomeB.archetypeId, u)
-      : u < 0.5
-        ? genomeA.archetypeId
-        : genomeB.archetypeId;
+    isLayoutCatalogId(genomeA.archetypeId) && isLayoutCatalogId(genomeB.archetypeId)
+      ? crossbreedLayoutCatalogIds(genomeA.archetypeId, genomeB.archetypeId, u)
+      : isSynthArchetypeId(genomeA.archetypeId) && isSynthArchetypeId(genomeB.archetypeId)
+        ? crossbreedSynthIds(genomeA.archetypeId, genomeB.archetypeId, u)
+        : u < 0.5
+          ? genomeA.archetypeId
+          : genomeB.archetypeId;
   const skinId = u < 0.35 ? genomeA.skinId : u > 0.65 ? genomeB.skinId : (u < 0.5 ? genomeB.skinId : genomeA.skinId);
   const artLayerId = u < 0.4 ? genomeA.artLayerId : genomeB.artLayerId;
   const artPlacement = u < 0.5 ? (genomeA.artPlacement || 'auto') : (genomeB.artPlacement || 'auto');
@@ -1522,7 +1551,15 @@ export function mutateGenome(genome, palettes, rng, strength = 0.35, constraints
   const blockedFam = new Set(constraints.blockedFamilies || []);
 
   if (!constraints.lockedArchetype && rng() < strength * 0.65) {
-    if (isSynthArchetypeId(genome.archetypeId) || (constraints.synthRate ?? 0) >= 0.99) {
+    if (isLayoutCatalogId(genome.archetypeId) || (constraints.catalogRate ?? 0) >= 0.99) {
+      next.archetypeId = mutateLayoutCatalogId(
+        isLayoutCatalogId(genome.archetypeId)
+          ? genome.archetypeId
+          : randomLayoutCatalogId(rng, { lockedTopology: constraints.lockedTopology }),
+        rng,
+        { lockedTopology: constraints.lockedTopology }
+      );
+    } else if (isSynthArchetypeId(genome.archetypeId) || (constraints.synthRate ?? 0) >= 0.99) {
       next.archetypeId = mutateSynthId(
         isSynthArchetypeId(genome.archetypeId) ? genome.archetypeId : 'synth:0000100',
         rng,
@@ -1596,7 +1633,9 @@ export function mutateSingleGene(genome, palettes, rng, geneName = null, constra
   const next = createGenome({ ...genome, seed: Math.floor(rng() * 0xffffffff) });
 
   if (target === 'archetypeId') {
-    if (isSynthArchetypeId(genome.archetypeId)) {
+    if (isLayoutCatalogId(genome.archetypeId)) {
+      next.archetypeId = mutateLayoutCatalogId(genome.archetypeId, rng, { lockedTopology: constraints.lockedTopology });
+    } else if (isSynthArchetypeId(genome.archetypeId)) {
       next.archetypeId = mutateSynthId(genome.archetypeId, rng, { lockedTopology: constraints.lockedTopology });
     } else {
       const blocked = new Set(constraints.blockedArchetypes || []);
@@ -1646,6 +1685,8 @@ function isAllowed(genome, constraints) {
   if (!constraints) return true;
   const arch = getArchetype(genome.archetypeId);
   if (constraints.lockedArchetype && genome.archetypeId !== constraints.lockedArchetype) return false;
+  if (constraints.catalogRate >= 0.99 && !constraints.lockedArchetype && !isLayoutCatalogId(genome.archetypeId)) return false;
+  if (constraints.catalogRate === 0 && !constraints.lockedArchetype && isLayoutCatalogId(genome.archetypeId)) return false;
   if (constraints.synthRate >= 0.99 && !constraints.lockedArchetype && !isSynthArchetypeId(genome.archetypeId)) return false;
   if (constraints.synthRate === 0 && !constraints.lockedArchetype && isSynthArchetypeId(genome.archetypeId)) return false;
   if (constraints.lockedTopology && (arch.topology || 'top-title') !== constraints.lockedTopology) return false;
@@ -1770,6 +1811,8 @@ function buildExposureCooldown(profile) {
   const recentArchAge = new Map(); // 1 = appeared last round .. 10 = 10 rounds ago
   const recentSynthPlace = new Map();
   const recentSynthPart = new Map();
+  const recentLayoutZone = new Map();
+  const recentLayoutHead = new Map();
   const gramCounts = new Map();
   const topoCounts = new Map();
 
@@ -1794,6 +1837,11 @@ function buildExposureCooldown(profile) {
         const placeCh = id.charCodeAt(7);
         recentSynthPart.set(partCh, (recentSynthPart.get(partCh) || 0) + 1);
         recentSynthPlace.set(placeCh, (recentSynthPlace.get(placeCh) || 0) + 1);
+      } else if (id.startsWith('layout:') && id.length >= 9 && age <= 8) {
+        const zCh = id.charCodeAt(7);
+        const hCh = id.charCodeAt(8);
+        recentLayoutZone.set(zCh, (recentLayoutZone.get(zCh) || 0) + 1);
+        recentLayoutHead.set(hCh, (recentLayoutHead.get(hCh) || 0) + 1);
       }
       if (trackGramTopo) {
         const m = getArchetype(id);
@@ -1802,7 +1850,16 @@ function buildExposureCooldown(profile) {
       }
     }
   }
-  return { seenArch, recentArchAge, recentSynthPlace, recentSynthPart, gramCounts, topoCounts };
+  return {
+    seenArch,
+    recentArchAge,
+    recentSynthPlace,
+    recentSynthPart,
+    recentLayoutZone,
+    recentLayoutHead,
+    gramCounts,
+    topoCounts,
+  };
 }
 
 /**
@@ -1868,7 +1925,16 @@ export function selectNextPair(profile, palettes, opts = {}) {
   };
 
   // Build O(1) anti-repetition exposure & cooldown counters (prevents the same few layouts repeating!)
-  const { seenArch, recentArchAge, recentSynthPlace, recentSynthPart, gramCounts, topoCounts } = buildExposureCooldown(profile);
+  const {
+    seenArch,
+    recentArchAge,
+    recentSynthPlace,
+    recentSynthPart,
+    recentLayoutZone,
+    recentLayoutHead,
+    gramCounts,
+    topoCounts,
+  } = buildExposureCooldown(profile);
   const applyCooldown = !c.lockedArchetype && stage.stage < 3;
 
   // Pick exploit candidate A strictly from exploitPool (indices 0..exploitPool.length-1)
@@ -1891,6 +1957,11 @@ export function selectNextPair(profile, palettes, opts = {}) {
         const paRep = recentSynthPart.get(aId.charCodeAt(6)) || 0;
         if (plRep > 0) s -= plRep * 0.28;
         if (paRep > 1) s -= (paRep - 1) * 0.16;
+      } else if (aId.startsWith('layout:') && aId.length >= 9) {
+        const zRep = recentLayoutZone.get(aId.charCodeAt(7)) || 0;
+        const hRep = recentLayoutHead.get(aId.charCodeAt(8)) || 0;
+        if (zRep > 0) s -= zRep * 0.32;
+        if (hRep > 0) s -= hRep * 0.22;
       }
     }
     if (s > bestAScore) {
@@ -1907,6 +1978,8 @@ export function selectNextPair(profile, palettes, opts = {}) {
   const gramA = summaries[bestA].grammar;
   const topoA = summaries[bestA].topology;
   const placeA = archA.startsWith('synth:') && archA.length >= 8 ? archA.charCodeAt(7) : -1;
+  const lZoneA = archA.startsWith('layout:') && archA.length >= 9 ? archA.charCodeAt(7) : -1;
+  const lHeadA = archA.startsWith('layout:') && archA.length >= 9 ? archA.charCodeAt(8) : -1;
 
   let bestB = (bestA + 1) % challengerPool.length;
   let bestBald = -Infinity;
@@ -1940,7 +2013,7 @@ export function selectNextPair(profile, palettes, opts = {}) {
       const keysB = summaries[i].keys;
       const aClassic = keysA.length === 6;
       const bClassic = keysB.length === 6;
-      if (aClassic === bClassic) {
+      if (aClassic === bClassic && keysA.length === keysB.length) {
         for (let t = 0; t < keysA.length; t++) {
           const ka = keysA[t];
           const kb = keysB[t];
@@ -1960,13 +2033,10 @@ export function selectNextPair(profile, palettes, opts = {}) {
             v += resV[kb] ?? residualPriorVar(kb);
           }
         }
-        const classicK = aClassic ? keysA[0] : keysB[0];
-        v += resV[classicK] ?? residualPriorVar(classicK);
-        const synthKeys = aClassic ? keysB : keysA;
-        for (let t = 5; t < synthKeys.length; t++) {
-          const ks = synthKeys[t];
-          v += resV[ks] ?? residualPriorVar(ks);
-        }
+        if (aClassic) v += resV[keysA[0]] ?? residualPriorVar(keysA[0]);
+        else for (let t = 5; t < keysA.length; t++) v += resV[keysA[t]] ?? residualPriorVar(keysA[t]);
+        if (bClassic) v += resV[keysB[0]] ?? residualPriorVar(keysB[0]);
+        else for (let t = 5; t < keysB.length; t++) v += resV[keysB[t]] ?? residualPriorVar(keysB[t]);
       }
     }
 
@@ -1987,6 +2057,15 @@ export function selectNextPair(profile, palettes, opts = {}) {
         if (plB === placeA) novelMult *= 0.22;
         const plRep = recentSynthPlace.get(plB) || 0;
         if (plRep > 0) novelMult *= 1 / (1 + plRep * 0.85);
+      } else if (archB.startsWith('layout:') && archB.length >= 9) {
+        const zB = archB.charCodeAt(7);
+        const hB = archB.charCodeAt(8);
+        if (zB === lZoneA) novelMult *= 0.18;
+        if (hB === lHeadA) novelMult *= 0.45;
+        const zRep = recentLayoutZone.get(zB) || 0;
+        const hRep = recentLayoutHead.get(hB) || 0;
+        if (zRep > 0) novelMult *= 1 / (1 + zRep * 0.90);
+        if (hRep > 0) novelMult *= 1 / (1 + hRep * 0.45);
       }
     }
     const sc = baseBald * novelMult;
