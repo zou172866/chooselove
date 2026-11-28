@@ -1,12 +1,13 @@
 /**
- * ChooseLove v3.0 Infinite Procedural Layout Synthesizer (core/layout_synthesizer.mjs)
+ * ChooseLove v3.1 Infinite Procedural Layout Synthesizer + Director's Mind Engine
+ * (core/layout_synthesizer.mjs)
  *
  * Pure ES Module (0 DOM, 0 dependencies, 0 Emoji):
- * Decomposes graphic poster architecture into 6 orthogonal mathematical Lego genes:
+ * Decomposes graphic poster architecture into 8 orthogonal mathematical & art-direction genes:
  *   1. partition (12) — BSP Mondrian, Squarified Treemap, True Voronoi Tessellation, Golden Φ Grid,
  *                       Diagonal Blade, Polar Rings, Roman Arch, Stepped Terrace, Swiss Cross,
  *                       Vertical Stripes, Horizon Bands, Floating Collage
- *   2. placement (8)  — Disjoint mathematically guaranteed focalBox + heroBox sightlines (0% overlap!)
+ *   2. placement (8)  — Mathematically disjoint focalBox + heroBox sightlines (0% overlap!)
  *   3. frame     (8)  — Full-Bleed, Brutalist Hard, Swiss Hairline, Passe-Partout, Stamp Scallop,
  *                       Ticket Notch, Torn Paper, Giant Architectural Brackets
  *   4. rhythm    (6)  — Editorial Paper, High-Contrast Blocks, Monolith Dark, Duo Split,
@@ -14,9 +15,13 @@
  *   5. scale     (5)  — Monumental, Balanced 62:38, Tight Poster, Airy Gallery, Asymmetric 75:25
  *   6. ornament  (8)  — None, Swiss Ticks, Dashed Guides, Corner Stamps, Bauhaus Shapes,
  *                       Wave Divider, Washi Tape, Halftone Accent
+ *   7. surface   (5)  — Director's Mind Surface Language: Cardless Air, Frame-Breaking Bleed,
+ *                       Editorial Hairline, Frosted Float Glass, Solid Card
+ *   8. lighting  (5)  — Cinematic Atmospheric Depth: Pure Flat, Dual-Tone Mesh Glow,
+ *                       Theater Spotlight, Slanted Afternoon Sunbeam, Horizon Haze
  *
- * Total combinatoric space: 12 x 8 x 8 x 6 x 5 x 8 = 184,320 structured archetypes x 36 continuous
- * geometric variants = 6.6M+ unique layouts, losslessly encoded as compact `synth:<7-char>` IDs.
+ * Combinatoric space: 12 x 8 x 8 x 6 x 5 x 8 x 5 x 5 = 4,608,000 structured archetypes x 36 variants.
+ * Backward-compatible codec: decodes both v3.0 7-char and v3.1 9-char `synth:` IDs losslessly.
  */
 
 import { escapeHtml } from './typography.mjs';
@@ -37,7 +42,7 @@ import {
 } from './archetypes/shared.mjs';
 
 /* =========================================================================
- * 1. The 6 Orthogonal Layout Lego Axes
+ * 1. The 8 Orthogonal Layout & Art-Direction Axes
  * ========================================================================= */
 export const SYNTH_PARTITIONS = [
   { id: 'bsp-mondrian',       name: '递归蒙德里安',   grammar: 'G3',  geom: 0.96, sym: -0.35, min: 0.35, drama: 0.72 },
@@ -104,6 +109,24 @@ export const SYNTH_ORNAMENTS = [
   { id: 'halftone-accent', name: '局部网点衬底', min:  0.10, energy: 0.34 },
 ];
 
+// v3.1 Director's Mind Axis 7: Surface Language (Breaks Rigid Box-in-Box!)
+export const SYNTH_SURFACES = [
+  { id: 'cardless-air',       name: '无框直接呼吸', min:  0.92, drama: 0.62, tactile: 0.25 },
+  { id: 'frame-bleed',        name: '巨物破框出血', min:  0.72, drama: 0.96, tactile: 0.35 },
+  { id: 'editorial-hairline', name: '极细展签分割', min:  0.86, drama: 0.56, tactile: 0.40 },
+  { id: 'frosted-float',      name: '柔光毛玻璃层', min:  0.65, drama: 0.74, tactile: 0.72 },
+  { id: 'solid-card',         name: '经典色块实体', min:  0.30, drama: 0.70, tactile: 0.55 },
+];
+
+// v3.1 Director's Mind Axis 8: Cinematic Atmosphere & Lighting Depth
+export const SYNTH_LIGHTINGS = [
+  { id: 'none',          name: '纯净克制平面', drama: 0.10, energy: 0.00 },
+  { id: 'mesh-glow',     name: '双色弥散光晕', drama: 0.45, energy: 0.14 },
+  { id: 'spotlight',     name: '剧场聚光暗角', drama: 0.62, energy: 0.18 },
+  { id: 'sunbeam-slant', name: '午后斜射窗光', drama: 0.52, energy: 0.15 },
+  { id: 'horizon-haze',  name: '地平线呼吸雾', drama: 0.40, energy: 0.10 },
+];
+
 export const SYNTH_TOTAL_COMBINATIONS =
   SYNTH_PARTITIONS.length *
   SYNTH_PLACEMENTS.length *
@@ -111,6 +134,9 @@ export const SYNTH_TOTAL_COMBINATIONS =
   SYNTH_RHYTHMS.length *
   SYNTH_SCALES.length *
   SYNTH_ORNAMENTS.length;
+
+export const SYNTH_DIRECTOR_COMBINATIONS =
+  SYNTH_TOTAL_COMBINATIONS * SYNTH_SURFACES.length * SYNTH_LIGHTINGS.length;
 
 const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -123,16 +149,24 @@ function idxOf(arr, idOrIdx, fallback = 0) {
   return i >= 0 ? i : fallback;
 }
 
+function weightedPick(rng, items, weights) {
+  let sum = 0;
+  for (let i = 0; i < weights.length; i++) sum += weights[i];
+  let r = rng() * sum;
+  for (let i = 0; i < items.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return items[i];
+  }
+  return items[items.length - 1];
+}
+
 /* =========================================================================
- * 2. Compatibility Guard & Compact Lossless `synth:<7-char>` Codec
+ * 2. Compatibility Guard & Backward-Compatible 7/9-Char `synth:` Codec
  * ========================================================================= */
 export function isSynthArchetypeId(id) {
   return typeof id === 'string' && id.startsWith('synth:');
 }
 
-/**
- * Enforces graphic-design compatibility so incompatible pairings never degrade legibility.
- */
 export function sanitizeSynthSpec(raw = {}) {
   let p = idxOf(SYNTH_PARTITIONS, raw.partition, 0);
   let pl = idxOf(SYNTH_PLACEMENTS, raw.placement, 0);
@@ -141,8 +175,10 @@ export function sanitizeSynthSpec(raw = {}) {
   let sc = idxOf(SYNTH_SCALES, raw.scale, 1);
   let or = idxOf(SYNTH_ORNAMENTS, raw.ornament, 0);
   const v = ((Number(raw.variant ?? 0) | 0) % 36 + 36) % 36;
+  // Default surface/lighting: preserve solid-card/none for legacy v3.0 specs that omit them
+  let su = raw.surface !== undefined ? idxOf(SYNTH_SURFACES, raw.surface, 4) : 4;
+  let li = raw.lighting !== undefined ? idxOf(SYNTH_LIGHTINGS, raw.lighting, 0) : 0;
 
-  // Vertical East-Asian spine pairs best with calm vertical/editorial partitions, not chaotic polygons
   if (SYNTH_PLACEMENTS[pl].id === 'vertical-spine-seal') {
     const pId = SYNTH_PARTITIONS[p].id;
     if (pId === 'voronoi-mosaic' || pId === 'floating-collage' || pId === 'diagonal-blade') {
@@ -151,14 +187,17 @@ export function sanitizeSynthSpec(raw = {}) {
     if (SYNTH_FRAMES[fr].id === 'torn-paper') fr = idxOf(SYNTH_FRAMES, 'passe-partout');
   }
 
-  // 90-deg side wing pairs cleanly with non-circular horizontal/grid/vertical partitions
   if (SYNTH_PLACEMENTS[pl].id === 'focal-side90-hero-gallery' && SYNTH_PARTITIONS[p].id === 'polar-rings') {
     p = idxOf(SYNTH_PARTITIONS, 'vertical-stripes');
   }
 
-  // Torn paper needs distinct horizontal/vertical zones, avoid pairing with passe-partout / stamp
   if (SYNTH_FRAMES[fr].id === 'torn-paper' && SYNTH_PLACEMENTS[pl].id === 'focal-center-hero-pedestal') {
     pl = idxOf(SYNTH_PLACEMENTS, 'focal-top-hero-bot');
+  }
+
+  // Brutalist hard-box frame pairs best with solid-card or frosted-float, not invisible hairline
+  if (SYNTH_FRAMES[fr].id === 'brutalist-hard' && SYNTH_SURFACES[su].id === 'editorial-hairline') {
+    su = idxOf(SYNTH_SURFACES, 'solid-card');
   }
 
   return {
@@ -169,37 +208,43 @@ export function sanitizeSynthSpec(raw = {}) {
     scale: SYNTH_SCALES[sc].id,
     ornament: SYNTH_ORNAMENTS[or].id,
     variant: v,
-    indices: [p, pl, fr, rh, sc, or, v],
+    surface: SYNTH_SURFACES[su].id,
+    lighting: SYNTH_LIGHTINGS[li].id,
+    indices: [p, pl, fr, rh, sc, or, v, su, li],
   };
 }
 
 export function encodeSynthSpec(spec) {
   const s = sanitizeSynthSpec(spec);
-  const [p, pl, fr, rh, sc, or, v] = s.indices;
-  return `synth:${B36[p]}${B36[pl]}${B36[fr]}${B36[rh]}${B36[sc]}${B36[or]}${B36[v]}`;
+  const [p, pl, fr, rh, sc, or, v, su, li] = s.indices;
+  return `synth:${B36[p]}${B36[pl]}${B36[fr]}${B36[rh]}${B36[sc]}${B36[or]}${B36[v]}${B36[su]}${B36[li]}`;
 }
 
 export function decodeSynthSpec(id) {
   if (!isSynthArchetypeId(id)) return sanitizeSynthSpec({});
   const code = id.slice(6).toLowerCase();
-  const read = (pos, max) => {
+  const read = (pos, max, fallback = 0) => {
     const ch = code[pos];
-    const idx = ch ? B36.indexOf(ch) : 0;
-    return idx >= 0 ? idx % max : 0;
+    if (!ch) return fallback;
+    const idx = B36.indexOf(ch);
+    return idx >= 0 ? idx % max : fallback;
   };
   return sanitizeSynthSpec({
-    partition: read(0, SYNTH_PARTITIONS.length),
-    placement: read(1, SYNTH_PLACEMENTS.length),
-    frame: read(2, SYNTH_FRAMES.length),
-    rhythm: read(3, SYNTH_RHYTHMS.length),
-    scale: read(4, SYNTH_SCALES.length),
-    ornament: read(5, SYNTH_ORNAMENTS.length),
-    variant: read(6, 36),
+    partition: read(0, SYNTH_PARTITIONS.length, 0),
+    placement: read(1, SYNTH_PLACEMENTS.length, 0),
+    frame: read(2, SYNTH_FRAMES.length, 0),
+    rhythm: read(3, SYNTH_RHYTHMS.length, 0),
+    scale: read(4, SYNTH_SCALES.length, 1),
+    ornament: read(5, SYNTH_ORNAMENTS.length, 0),
+    variant: read(6, 36, 0),
+    // Legacy 7-char IDs gracefully default to solid-card (4) & none (0)
+    surface: read(7, SYNTH_SURFACES.length, 4),
+    lighting: read(8, SYNTH_LIGHTINGS.length, 0),
   });
 }
 
 /**
- * Samples a valid procedural synthesized layout ID respecting optional locked axes & topology constraints.
+ * Samples a valid procedural synthesized layout ID across all 8 dimensions.
  */
 export function randomSynthArchetypeId(rng, opts = {}) {
   const locked = opts.locked || {};
@@ -215,7 +260,19 @@ export function randomSynthArchetypeId(rng, opts = {}) {
     return arr[Math.floor(rng() * arr.length)].id;
   };
 
-  const spec = {
+  // Bias general exploration gently toward modern airy/cardless surfaces too (65% non-box, 35% solid-card)
+  const surfDefault = weightedPick(
+    rng,
+    ['cardless-air', 'frame-bleed', 'editorial-hairline', 'frosted-float', 'solid-card'],
+    [0.24, 0.18, 0.18, 0.16, 0.24]
+  );
+  const lightDefault = weightedPick(
+    rng,
+    ['none', 'mesh-glow', 'spotlight', 'sunbeam-slant', 'horizon-haze'],
+    [0.28, 0.22, 0.18, 0.18, 0.14]
+  );
+
+  return encodeSynthSpec({
     partition: pick(SYNTH_PARTITIONS, locked.partition),
     placement: locked.placement && placementPool.some((x) => x.id === locked.placement)
       ? locked.placement
@@ -224,13 +281,120 @@ export function randomSynthArchetypeId(rng, opts = {}) {
     rhythm: pick(SYNTH_RHYTHMS, locked.rhythm),
     scale: pick(SYNTH_SCALES, locked.scale),
     ornament: pick(SYNTH_ORNAMENTS, locked.ornament),
+    surface: locked.surface && SYNTH_SURFACES.some((x) => x.id === locked.surface) ? locked.surface : surfDefault,
+    lighting: locked.lighting && SYNTH_LIGHTINGS.some((x) => x.id === locked.lighting) ? locked.lighting : lightDefault,
     variant: Math.floor(rng() * 36),
-  };
-  return encodeSynthSpec(spec);
+  });
 }
 
 /**
- * Crossbreeds two synthesized layout IDs gene-by-gene across all 6 Lego dimensions!
+ * v3.1 Director's Cut Sampler — encodes genuine art-director aesthetic instincts:
+ *  - 94% Cardless Air / Frame-Breaking Bleed / Editorial Hairline / Frosted Float (anti-boxy!)
+ *  - 92% Atmospheric Depth (Mesh Glow / Slanted Sunbeam / Spotlight / Horizon Haze)
+ *  - 70/25/5 Negative Space & Asymmetric Tension scales
+ *  - Favors poetic, sculptural, editorial partitions (Golden, Arch, Polar, Voronoi, Blade, Horizon, Stripes)
+ */
+export function sampleDirectorCutSynthId(rng, opts = {}) {
+  const locked = opts.locked || {};
+  const wantTopo = opts.lockedTopology || null;
+  let placementPool = SYNTH_PLACEMENTS;
+  if (wantTopo) {
+    const matching = SYNTH_PLACEMENTS.filter((pl) => pl.topology === wantTopo);
+    if (matching.length) placementPool = matching;
+  }
+
+  const pickOr = (arr, lockVal, fn) => (lockVal && arr.some((x) => x.id === lockVal) ? lockVal : fn());
+
+  const partition = pickOr(SYNTH_PARTITIONS, locked.partition, () =>
+    weightedPick(
+      rng,
+      ['golden-grid', 'roman-arch', 'polar-rings', 'voronoi-mosaic', 'diagonal-blade', 'horizon-bands', 'vertical-stripes', 'stepped-terrace', 'bsp-mondrian', 'swiss-cross'],
+      [0.16, 0.15, 0.14, 0.13, 0.11, 0.10, 0.08, 0.06, 0.04, 0.03]
+    )
+  );
+  const placement = locked.placement && placementPool.some((x) => x.id === locked.placement)
+    ? locked.placement
+    : placementPool[Math.floor(rng() * placementPool.length)].id;
+  const frame = pickOr(SYNTH_FRAMES, locked.frame, () =>
+    weightedPick(
+      rng,
+      ['full-bleed', 'swiss-hairline', 'passe-partout', 'giant-brackets', 'stamp-scallop', 'torn-paper', 'ticket-notch'],
+      [0.34, 0.22, 0.18, 0.10, 0.06, 0.05, 0.05]
+    )
+  );
+  const rhythm = pickOr(SYNTH_RHYTHMS, locked.rhythm, () =>
+    weightedPick(
+      rng,
+      ['editorial-paper', 'monolith-dark', 'pastel-layered', 'duo-split', 'inverted-band', 'high-contrast-blocks'],
+      [0.30, 0.24, 0.20, 0.12, 0.09, 0.05]
+    )
+  );
+  const scale = pickOr(SYNTH_SCALES, locked.scale, () =>
+    weightedPick(
+      rng,
+      ['airy-gallery', 'monumental', 'asymmetric-tension', 'balanced'],
+      [0.36, 0.30, 0.20, 0.14]
+    )
+  );
+  const ornament = pickOr(SYNTH_ORNAMENTS, locked.ornament, () =>
+    weightedPick(
+      rng,
+      ['none', 'swiss-ticks', 'dashed-guides', 'corner-stamps', 'wave-divider', 'washi-tape'],
+      [0.36, 0.22, 0.16, 0.12, 0.08, 0.06]
+    )
+  );
+  const surface = pickOr(SYNTH_SURFACES, locked.surface, () =>
+    weightedPick(
+      rng,
+      ['cardless-air', 'frame-bleed', 'editorial-hairline', 'frosted-float', 'solid-card'],
+      [0.32, 0.26, 0.20, 0.16, 0.06]
+    )
+  );
+  const lighting = pickOr(SYNTH_LIGHTINGS, locked.lighting, () =>
+    weightedPick(
+      rng,
+      ['mesh-glow', 'sunbeam-slant', 'spotlight', 'horizon-haze', 'none'],
+      [0.28, 0.26, 0.22, 0.16, 0.08]
+    )
+  );
+
+  return encodeSynthSpec({
+    partition,
+    placement,
+    frame,
+    rhythm,
+    scale,
+    ornament,
+    surface,
+    lighting,
+    variant: Math.floor(rng() * 36),
+  });
+}
+
+/**
+ * Generates an authentic, human-voiced 1-line Curator / Director's Note explaining WHY this composition works.
+ */
+export function generateDirectorNote(specOrId) {
+  const s = typeof specOrId === 'string' ? decodeSynthSpec(specOrId) : sanitizeSynthSpec(specOrId);
+  const surfaceHooks = {
+    'cardless-air':       '无框呼吸 · 卸掉笨重底盒，让主视觉与文字直接落在大片留白场域里',
+    'frame-bleed':        '破框张力 · 故意让主角放大越出画边，用 70% 静谧负空间接住冲击力',
+    'editorial-hairline': '极细展签 · 仅靠 1.5px 建筑细线建立秩序，克制得像美术馆画册',
+    'frosted-float':      '柔雾景深 · 让几何色域透过毛玻璃轻轻渗出，拉开前后空气层次',
+    'solid-card':         '硬核实体 · 用俐落高反差色块卡稳视觉锚点，信息一眼直达',
+  };
+  const lightTouches = {
+    'mesh-glow':     '，叠一层双色弥散光晕增加空气温度',
+    'spotlight':     '，配一束剧场柔光聚拢视线中心',
+    'sunbeam-slant': '，扫过一缕午后斜射窗光带来电影感',
+    'horizon-haze':  '，用地平线柔雾自然过渡上下呼吸区',
+    'none':          '，保留纯粹克制的平面印刷质感',
+  };
+  return `${surfaceHooks[s.surface] || surfaceHooks['cardless-air']}${lightTouches[s.lighting] || ''}`;
+}
+
+/**
+ * Crossbreeds two synthesized layout IDs gene-by-gene across all 8 Lego & Art-Direction dimensions!
  */
 export function crossbreedSynthIds(idA, idB, u = 0.5, rng = null) {
   const sA = decodeSynthSpec(idA);
@@ -246,17 +410,19 @@ export function crossbreedSynthIds(idA, idB, u = 0.5, rng = null) {
     rhythm:    pickAxis(sA.rhythm,    sB.rhythm,    0.60),
     scale:     pickAxis(sA.scale,     sB.scale,     0.50),
     ornament:  pickAxis(sA.ornament,  sB.ornament,  0.42),
+    surface:   pickAxis(sA.surface,   sB.surface,   0.48),
+    lighting:  pickAxis(sA.lighting,  sB.lighting,  0.55),
     variant:   u < 0.5 ? sA.variant : sB.variant,
   });
 }
 
 /**
- * Mutates EXACTLY 1 of the 6 Lego dimensions (respecting lockedTopology when set).
+ * Mutates EXACTLY 1 of the 8 Lego & Art-Direction dimensions (respecting lockedTopology when set).
  */
 export function mutateSynthId(id, rng, opts = {}) {
   const s = decodeSynthSpec(id);
   const locked = opts.locked || {};
-  const axes = ['partition', 'placement', 'frame', 'rhythm', 'scale', 'ornament'].filter((k) => !locked[k]);
+  const axes = ['partition', 'placement', 'frame', 'rhythm', 'scale', 'ornament', 'surface', 'lighting'].filter((k) => !locked[k]);
   if (!axes.length) return encodeSynthSpec({ ...s, variant: (s.variant + 1 + Math.floor(rng() * 35)) % 36 });
   const axis = axes[Math.floor(rng() * axes.length)];
   const next = { ...s, variant: Math.floor(rng() * 36) };
@@ -275,6 +441,8 @@ export function mutateSynthId(id, rng, opts = {}) {
   else if (axis === 'rhythm') next.rhythm = pickDiff(SYNTH_RHYTHMS, s.rhythm);
   else if (axis === 'scale') next.scale = pickDiff(SYNTH_SCALES, s.scale);
   else if (axis === 'ornament') next.ornament = pickDiff(SYNTH_ORNAMENTS, s.ornament);
+  else if (axis === 'surface') next.surface = pickDiff(SYNTH_SURFACES, s.surface);
+  else if (axis === 'lighting') next.lighting = pickDiff(SYNTH_LIGHTINGS, s.lighting);
 
   return encodeSynthSpec(next);
 }
@@ -284,8 +452,7 @@ export function mutateSynthId(id, rng, opts = {}) {
  * ========================================================================= */
 function buildBspRects(w, h, rng) {
   const rects = [{ x: 0, y: 0, w, h }];
-  const splits = 4;
-  for (let i = 0; i < splits; i++) {
+  for (let i = 0; i < 4; i++) {
     rects.sort((a, b) => b.w * b.h - a.w * a.h);
     const cur = rects.shift();
     const splitVert = cur.w > cur.h * 1.05 ? true : cur.h > cur.w * 1.05 ? false : rng() < 0.5;
@@ -328,13 +495,8 @@ function buildTreemapRects(w, h, rng) {
   return out;
 }
 
-/**
- * Pure-Math Sutherland-Hodgman Half-Plane Clipping Voronoi Tessellation (0 external deps!).
- * Given N site points inside [0, w] x [0, h], returns N exact convex polygon point arrays.
- */
 export function computeVoronoiCells(w, h, sites) {
   const clipHalfPlane = (poly, ax, ay, bx, by) => {
-    // Keep points closer to A than B: (P - M) . (B - A) <= 0
     const mx = (ax + bx) * 0.5;
     const my = (ay + by) * 0.5;
     const nx = bx - ax;
@@ -405,12 +567,12 @@ function resolveRhythmScheme(rhythmId, pal) {
 
   if (rhythmId === 'monolith-dark') {
     const ink = ensureReadable('#FAF8F2', darkBase, { minLc: 72, minWcag: 6.5 });
-    const fBg = pal.accent1;
     return {
       canvasBg: darkBase,
-      lineCol: hexWithAlpha(ink, 0.42),
+      isDarkCanvas: true,
+      lineCol: hexWithAlpha(ink, 0.40),
       blocks: [shiftOklch(darkBase, 0.06, 0.01, 0), shiftOklch(darkBase, 0.11, 0.01, 0), pal.accent1, pal.accent2, shiftOklch(darkBase, 0.04, 0, 0)],
-      focalBg: fBg,
+      focalBg: pal.accent1,
       focalInk: pal.onAccent1,
       heroBg: shiftOklch(darkBase, 0.08, 0.01, 0),
       heroInk: ink,
@@ -420,6 +582,7 @@ function resolveRhythmScheme(rhythmId, pal) {
   if (rhythmId === 'high-contrast-blocks') {
     return {
       canvasBg: pal.bg,
+      isDarkCanvas: pal.isDark,
       lineCol: pal.ink,
       blocks: [pal.accent1, pal.accent2, pal.surface, pal.accent3, pal.bg],
       focalBg: pal.accent1,
@@ -432,6 +595,7 @@ function resolveRhythmScheme(rhythmId, pal) {
   if (rhythmId === 'duo-split') {
     return {
       canvasBg: pal.bg,
+      isDarkCanvas: pal.isDark,
       lineCol: pal.ink,
       blocks: [pal.bg, pal.accent1, pal.bg, pal.accent1, pal.surface],
       focalBg: pal.accent1,
@@ -445,6 +609,7 @@ function resolveRhythmScheme(rhythmId, pal) {
     const pInk = ensureReadable(pal.ink, soft1, { minLc: 64, minWcag: 4.8 });
     return {
       canvasBg: lightPaper,
+      isDarkCanvas: pal.isDark,
       lineCol: hexWithAlpha(pal.ink, 0.45),
       blocks: [soft1, soft2, soft3, pal.surface, lightPaper],
       focalBg: pal.accent2,
@@ -458,6 +623,7 @@ function resolveRhythmScheme(rhythmId, pal) {
     const invInk = ensureReadable('#FAF8F2', darkBase, { minLc: 72, minWcag: 6.5 });
     return {
       canvasBg: pal.bg,
+      isDarkCanvas: pal.isDark,
       lineCol: pal.ink,
       blocks: [pal.surface, pal.accent1, darkBase, pal.accent2, pal.bg],
       focalBg: pal.accent1,
@@ -467,9 +633,9 @@ function resolveRhythmScheme(rhythmId, pal) {
       metaInk: pal.ink,
     };
   }
-  // Default: 'editorial-paper'
   return {
     canvasBg: pal.bg,
+    isDarkCanvas: pal.isDark,
     lineCol: pal.ink,
     blocks: [pal.bg, pal.surface, pal.surfaceAlt, soft1, pal.accent1],
     focalBg: pal.accent1,
@@ -481,24 +647,30 @@ function resolveRhythmScheme(rhythmId, pal) {
 }
 
 /* =========================================================================
- * 5. Layer Renderers: Partition SVG, Disjoint Boxes, Frame, Ornament
+ * 5. Layer Renderers: Partition, Cinematic Lighting, Disjoint Boxes, Frame, Ornament
  * ========================================================================= */
 function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
-  const { partition, variant } = spec;
+  const { partition, variant, surface } = spec;
   const b = scheme.blocks;
-  const strokeW = spec.frame === 'swiss-hairline' ? 1.5 : spec.frame === 'brutalist-hard' ? 3.5 : 2.2;
-  const strokeCol = scheme.lineCol;
+  const isAirySurface = surface === 'cardless-air' || surface === 'frame-bleed' || surface === 'editorial-hairline';
+  // Soften busy geometric partitions when typography floats cardless so text contrast stays razor sharp (70/25/5!)
+  const partOpacity = isAirySurface
+    ? (['roman-arch', 'polar-rings', 'horizon-bands', 'golden-grid'].includes(partition) ? 0.34 : 0.22)
+    : 1.0;
+  const strokeW = spec.frame === 'swiss-hairline' || isAirySurface ? 1.4 : spec.frame === 'brutalist-hard' ? 3.5 : 2.2;
+  const strokeCol = isAirySurface ? hexWithAlpha(scheme.lineCol, 0.35) : scheme.lineCol;
+  const wrapStyle = `position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; opacity:${partOpacity};`;
 
   if (partition === 'bsp-mondrian') {
     const rects = buildBspRects(w, h, rng);
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${rects.map((r, i) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${b[i % b.length]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`).join('')}
     </svg>`;
   }
 
   if (partition === 'squarified-treemap') {
     const rects = buildTreemapRects(w, h, rng);
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${rects.map((r, i) => `<rect x="${r.x + 5}" y="${r.y + 5}" width="${Math.max(0, r.w - 10)}" height="${Math.max(0, r.h - 10)}" rx="10" fill="${b[i % b.length]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`).join('')}
     </svg>`;
   }
@@ -510,7 +682,7 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
       sites.push([w * (0.12 + rng() * 0.76), h * (0.12 + rng() * 0.76)]);
     }
     const cells = computeVoronoiCells(w, h, sites);
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${cells.map((poly, i) => {
         if (poly.length < 3) return '';
         const pts = poly.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
@@ -524,12 +696,12 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
     const flipY = Math.floor(variant / 2) % 2 === 1;
     const gx = flipX ? w * 0.382 : w * 0.618;
     const gy = flipY ? h * 0.382 : h * 0.618;
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <rect x="0" y="0" width="${gx}" height="${gy}" fill="${b[0]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       <rect x="${gx}" y="0" width="${w - gx}" height="${gy}" fill="${b[1]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       <rect x="0" y="${gy}" width="${gx}" height="${h - gy}" fill="${b[2]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       <rect x="${gx}" y="${gy}" width="${w - gx}" height="${h - gy}" fill="${b[3]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
-      <path d="M 0 ${gy} A ${gx} ${gy} 0 0 1 ${gx} 0" fill="none" stroke="${strokeCol}" stroke-width="2" stroke-dasharray="6 5" opacity="0.5"/>
+      <path d="M 0 ${gy} A ${gx} ${gy} 0 0 1 ${gx} 0" fill="none" stroke="${strokeCol}" stroke-width="2" stroke-dasharray="6 5" opacity="0.6"/>
     </svg>`;
   }
 
@@ -538,7 +710,7 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
     const yA = h * (dir > 0 ? 0.30 : 0.62);
     const yB = h * (dir > 0 ? 0.62 : 0.30);
     const band = h * 0.22;
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <polygon points="0,0 ${w},0 ${w},${yB} 0,${yA}" fill="${b[0]}"/>
       <polygon points="0,${yA} ${w},${yB} ${w},${yB + band} 0,${yA + band}" fill="${b[2]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       <polygon points="0,${yA + band} ${w},${yB + band} ${w},${h} 0,${h}" fill="${b[1]}"/>
@@ -549,7 +721,7 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
     const cx = w * (variant % 3 === 0 ? 0.5 : variant % 3 === 1 ? 0.32 : 0.68);
     const cy = h * (Math.floor(variant / 3) % 2 === 0 ? 0.38 : 0.52);
     const R = Math.min(w, h) * 0.44;
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <circle cx="${cx}" cy="${cy}" r="${R * 1.18}" fill="${b[1]}" fill-opacity="0.55" stroke="${strokeCol}" stroke-width="1.5" stroke-dasharray="6 6"/>
       <circle cx="${cx}" cy="${cy}" r="${R * 0.84}" fill="${b[2]}" fill-opacity="0.72" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       <circle cx="${cx}" cy="${cy}" r="${R * 0.52}" fill="${b[3]}" fill-opacity="0.85" stroke="${strokeCol}" stroke-width="${strokeW}"/>
@@ -568,7 +740,7 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
       const archH = h * 0.78;
       const topY = h * 0.11;
       const r = aw * 0.5;
-      return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+      return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
         <path d="M ${lx} ${topY + archH} V ${topY + r} A ${r} ${r} 0 0 1 ${lx + aw} ${topY + r} V ${topY + archH} Z" fill="${b[1]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
         <path d="M ${rx} ${topY + archH} V ${topY + r} A ${r} ${r} 0 0 1 ${rx + aw} ${topY + r} V ${topY + archH} Z" fill="${b[2]}" fill-opacity="0.75" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       </svg>`;
@@ -576,7 +748,7 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
     const aw = w * 0.72;
     const lx = (w - aw) * 0.5;
     const r = aw * 0.5;
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <path d="M ${lx} ${h} V ${h * 0.14 + r} A ${r} ${r} 0 0 1 ${lx + aw} ${h * 0.14 + r} V ${h} Z" fill="${b[1]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       <path d="M ${lx + 24} ${h} V ${h * 0.18 + r * 0.85} A ${r * 0.85} ${r * 0.85} 0 0 1 ${lx + aw - 24} ${h * 0.18 + r * 0.85} V ${h} Z" fill="none" stroke="${strokeCol}" stroke-width="1.5" opacity="0.45"/>
     </svg>`;
@@ -585,7 +757,7 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
   if (partition === 'stepped-terrace') {
     const rtl = variant % 2 === 1;
     const steps = [0.08, 0.30, 0.56, 0.78];
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${steps.map((sy, i) => {
         const inset = (3 - i) * w * 0.13;
         const x = rtl ? 0 : inset;
@@ -598,20 +770,20 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
   if (partition === 'swiss-cross') {
     const cx = w * (variant % 3 === 0 ? 0.62 : variant % 3 === 1 ? 0.38 : 0.5);
     const cy = h * (Math.floor(variant / 3) % 2 === 0 ? 0.44 : 0.56);
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <rect x="0" y="0" width="${cx}" height="${cy}" fill="${b[0]}"/>
       <rect x="${cx}" y="0" width="${w - cx}" height="${cy}" fill="${b[2]}"/>
       <rect x="0" y="${cy}" width="${cx}" height="${h - cy}" fill="${b[1]}"/>
       <rect x="${cx}" y="${cy}" width="${w - cx}" height="${h - cy}" fill="${b[3]}"/>
-      <line x1="${cx}" y1="0" x2="${cx}" y2="${h}" stroke="${strokeCol}" stroke-width="${Math.max(3, strokeW)}"/>
-      <line x1="0" y1="${cy}" x2="${w}" y2="${cy}" stroke="${strokeCol}" stroke-width="${Math.max(3, strokeW)}"/>
+      <line x1="${cx}" y1="0" x2="${cx}" y2="${h}" stroke="${strokeCol}" stroke-width="${Math.max(2.5, strokeW)}"/>
+      <line x1="0" y1="${cy}" x2="${w}" y2="${cy}" stroke="${strokeCol}" stroke-width="${Math.max(2.5, strokeW)}"/>
     </svg>`;
   }
 
   if (partition === 'vertical-stripes') {
     const widths = [0.14, 0.18, 0.30, 0.38];
     let curX = 0;
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${widths.map((wf, i) => {
         const cw = w * wf;
         const el = `<rect x="${curX}" y="0" width="${cw}" height="${h}" fill="${b[i % b.length]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`;
@@ -628,15 +800,14 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
     const midPath = wave
       ? `M 0 ${y2} Q ${w * 0.25} ${y2 - 30} ${w * 0.5} ${y2} T ${w} ${y2} L ${w} ${h} L 0 ${h} Z`
       : `M 0 ${y2} L ${w} ${y2} L ${w} ${h} L 0 ${h} Z`;
-    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+    return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <rect x="0" y="0" width="${w}" height="${y1}" fill="${b[2]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       <rect x="0" y="${y1}" width="${w}" height="${y2 - y1}" fill="${b[0]}"/>
       <path d="${midPath}" fill="${b[3]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
     </svg>`;
   }
 
-  // 'floating-collage'
-  return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+  return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
     <g transform="rotate(${-5 + (variant % 5)} ${w * 0.35} ${h * 0.32})">
       <rect x="${w * 0.08}" y="${h * 0.12}" width="${w * 0.56}" height="${h * 0.38}" rx="12" fill="${b[2]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
     </g>
@@ -647,33 +818,79 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
 }
 
 /**
- * Computes strictly disjoint (focalBox, heroBox) inside the safe area for all 8 placements.
+ * v3.1 Cinematic Atmospheric Lighting Layer (z-index: 3 behind content, or soft overlay at z-index: 16).
  */
+function renderAtmosphericLightingLayer(spec, w, h, focalBox, scheme, pal) {
+  const { lighting } = spec;
+  if (!lighting || lighting === 'none') return '';
+
+  const fcx = Math.round(((focalBox.x + focalBox.w * 0.5) / w) * 100);
+  const fcy = Math.round(((focalBox.y + focalBox.h * 0.5) / h) * 100);
+
+  if (lighting === 'mesh-glow') {
+    const c1 = hexWithAlpha(pal.accent1, scheme.isDarkCanvas ? 0.36 : 0.30);
+    const c2 = hexWithAlpha(pal.accent2, scheme.isDarkCanvas ? 0.28 : 0.24);
+    const c3 = hexWithAlpha(pal.accent3, scheme.isDarkCanvas ? 0.18 : 0.18);
+    return `<div style="position:absolute; inset:0; z-index:3; pointer-events:none; background:
+      radial-gradient(circle at ${fcx}% ${fcy}%, ${c1} 0%, transparent 56%),
+      radial-gradient(circle at ${100 - fcx}% ${Math.min(92, fcy + 34)}%, ${c2} 0%, transparent 58%),
+      radial-gradient(circle at 50% 12%, ${c3} 0%, transparent 48%);"></div>`;
+  }
+
+  if (lighting === 'spotlight') {
+    const glow = scheme.isDarkCanvas ? 'rgba(255,250,238,0.18)' : hexWithAlpha(pal.accent1, 0.20);
+    const vig = scheme.isDarkCanvas ? 'rgba(0,0,0,0.46)' : 'rgba(20,18,14,0.14)';
+    return `<div style="position:absolute; inset:0; z-index:3; pointer-events:none; background:
+      radial-gradient(circle at ${fcx}% ${fcy}%, ${glow} 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 50%, transparent 52%, ${vig} 100%);"></div>`;
+  }
+
+  if (lighting === 'sunbeam-slant') {
+    const rayCol = scheme.isDarkCanvas ? 'rgba(255, 240, 200, 0.14)' : 'rgba(255, 248, 224, 0.42)';
+    const shCol = scheme.isDarkCanvas ? 'rgba(0, 0, 0, 0.18)' : 'rgba(20, 18, 14, 0.06)';
+    return `<svg viewBox="0 0 ${w} ${h}" style="position:absolute; inset:0; width:100%; height:100%; z-index:16; pointer-events:none; mix-blend-mode:soft-light;">
+      <polygon points="0,0 ${w * 0.42},0 ${w * 0.88},${h} ${w * 0.32},${h}" fill="${rayCol}"/>
+      <polygon points="${w * 0.54},0 ${w * 0.74},0 ${w},${h * 0.64} ${w * 0.88},${h}" fill="${rayCol}" opacity="0.72"/>
+      <polygon points="0,${h * 0.45} ${w * 0.24},${h} 0,${h}" fill="${shCol}"/>
+    </svg>`;
+  }
+
+  if (lighting === 'horizon-haze') {
+    const topTint = hexWithAlpha(pal.accent2, scheme.isDarkCanvas ? 0.22 : 0.16);
+    const botTint = hexWithAlpha(scheme.canvasBg, 0.64);
+    return `<div style="position:absolute; inset:0; z-index:3; pointer-events:none; background:
+      linear-gradient(180deg, ${topTint} 0%, transparent 44%, ${botTint} 100%);"></div>`;
+  }
+
+  return '';
+}
+
 function computeDisjointBoxes(spec, grid, safe) {
   const { sx, sy, sw, sh } = safe;
   const scMeta = SYNTH_SCALES.find((x) => x.id === spec.scale) || SYNTH_SCALES[1];
-  const gap = 16;
+  const isAiry = spec.surface === 'cardless-air' || spec.surface === 'frame-bleed' || spec.surface === 'editorial-hairline';
+  const gap = isAiry ? 26 : 16;
   const r = scMeta.focalRatio;
   const wide = grid.spec.isWide;
 
   switch (spec.placement) {
     case 'focal-tl-hero-br': {
       const fw = Math.round(sw * (wide ? 0.44 : 0.54));
-      const fh = Math.round(sh * (wide ? 0.56 : 0.44));
-      const hw = Math.round(sw * (wide ? 0.54 : 0.78));
+      const fh = Math.round(sh * (wide ? 0.54 : 0.44));
+      const hw = Math.round(sw * (wide ? 0.54 : isAiry ? 0.72 : 0.78));
       const hh = Math.round(sh - fh - gap);
       return {
-        focalBox: { x: sx, y: sy, w: fw, h: fh },
-        heroBox: { x: sx + sw - hw, y: sy + fh + gap, w: hw, h: Math.max(120, hh) },
+        focalBox: { x: sx, y: sy, w: fw, h: fh, bleedDir: [-1, -1] },
+        heroBox: { x: sx + sw - hw, y: sy + fh + gap, w: hw, h: Math.max(120, hh), alignEnd: true },
       };
     }
     case 'focal-tr-hero-bl': {
       const fw = Math.round(sw * (wide ? 0.44 : 0.54));
-      const fh = Math.round(sh * (wide ? 0.56 : 0.44));
-      const hw = Math.round(sw * (wide ? 0.54 : 0.78));
+      const fh = Math.round(sh * (wide ? 0.54 : 0.44));
+      const hw = Math.round(sw * (wide ? 0.54 : isAiry ? 0.72 : 0.78));
       const hh = Math.round(sh - fh - gap);
       return {
-        focalBox: { x: sx + sw - fw, y: sy, w: fw, h: fh },
+        focalBox: { x: sx + sw - fw, y: sy, w: fw, h: fh, bleedDir: [1, -1] },
         heroBox: { x: sx, y: sy + fh + gap, w: hw, h: Math.max(120, hh) },
       };
     }
@@ -681,7 +898,7 @@ function computeDisjointBoxes(spec, grid, safe) {
       const fw = Math.round(sw * clamp(r, 0.38, 0.48));
       const hw = sw - fw - gap;
       return {
-        focalBox: { x: sx, y: sy, w: fw, h: sh },
+        focalBox: { x: sx, y: sy, w: fw, h: sh, bleedDir: [-1, 0] },
         heroBox: { x: sx + fw + gap, y: sy, w: hw, h: sh },
       };
     }
@@ -689,7 +906,7 @@ function computeDisjointBoxes(spec, grid, safe) {
       const fw = Math.round(sw * clamp(r, 0.38, 0.48));
       const hw = sw - fw - gap;
       return {
-        focalBox: { x: sx + hw + gap, y: sy, w: fw, h: sh },
+        focalBox: { x: sx + hw + gap, y: sy, w: fw, h: sh, bleedDir: [1, 0] },
         heroBox: { x: sx, y: sy, w: hw, h: sh },
       };
     }
@@ -697,16 +914,16 @@ function computeDisjointBoxes(spec, grid, safe) {
       const fw = Math.round(sw * 0.34);
       const hw = sw - fw - gap;
       return {
-        focalBox: { x: sx, y: sy, w: fw, h: sh, rotate90: true },
+        focalBox: { x: sx, y: sy, w: fw, h: sh, rotate90: true, bleedDir: [-1, 0] },
         heroBox: { x: sx + fw + gap, y: sy, w: hw, h: sh },
       };
     }
     case 'focal-center-hero-pedestal': {
-      const fh = Math.round(sh * clamp(r + 0.08, 0.48, 0.60));
+      const fh = Math.round(sh * clamp(r + 0.06, 0.46, 0.58));
       const fw = Math.round(Math.min(sw * 0.82, fh * 1.18));
       const hh = sh - fh - gap;
       return {
-        focalBox: { x: sx + Math.round((sw - fw) * 0.5), y: sy, w: fw, h: fh, circular: spec.partition === 'polar-rings' },
+        focalBox: { x: sx + Math.round((sw - fw) * 0.5), y: sy, w: fw, h: fh, circular: spec.partition === 'polar-rings', bleedDir: [0, -1] },
         heroBox: { x: sx, y: sy + fh + gap, w: sw, h: Math.max(110, hh), centered: true },
       };
     }
@@ -714,16 +931,16 @@ function computeDisjointBoxes(spec, grid, safe) {
       const hw = Math.round(Math.max(112, sw * 0.32));
       const fw = sw - hw - gap;
       return {
-        focalBox: { x: sx, y: sy + Math.round(sh * 0.14), w: Math.min(fw, Math.round(sw * 0.54)), h: Math.round(sh * 0.54) },
+        focalBox: { x: sx, y: sy + Math.round(sh * 0.14), w: Math.min(fw, Math.round(sw * 0.54)), h: Math.round(sh * 0.54), bleedDir: [-1, 0] },
         heroBox: { x: sx + sw - hw, y: sy, w: hw, h: sh, vertical: true },
       };
     }
     case 'focal-top-hero-bot':
     default: {
-      const fh = Math.round(sh * clamp(r + 0.06, 0.44, 0.58));
+      const fh = Math.round(sh * clamp(r + 0.04, 0.44, 0.56));
       const hh = sh - fh - gap;
       return {
-        focalBox: { x: sx, y: sy, w: sw, h: fh },
+        focalBox: { x: sx, y: sy, w: sw, h: fh, bleedDir: [0, -1] },
         heroBox: { x: sx, y: sy + fh + gap, w: sw, h: Math.max(110, hh) },
       };
     }
@@ -744,7 +961,7 @@ function renderFrameChromeLayer(spec, w, h, safe, scheme, pal, rng) {
 
   if (frame === 'passe-partout') {
     const m = Math.round(Math.min(w, h) * 0.055);
-    return `<div style="position:absolute; inset:0; border:${m}px solid ${pal.surface}; box-shadow:inset 0 0 0 2.5px ${col}; pointer-events:none; z-index:14;"></div>`;
+    return `<div style="position:absolute; inset:0; border:${m}px solid ${pal.surface}; box-shadow:inset 0 0 0 2px ${col}; pointer-events:none; z-index:14;"></div>`;
   }
 
   if (frame === 'stamp-scallop') {
@@ -826,7 +1043,7 @@ function renderOrnamentLayer(spec, w, h, safe, scheme, pal) {
   }
 
   if (ornament === 'corner-stamps') {
-    const badge = `SYN·${String(spec.variant + 1).padStart(2, '0')}`;
+    const badge = `DIR·${String(spec.variant + 1).padStart(2, '0')}`;
     return `<div class="mono" style="position:absolute; right:${Math.max(16, w - safe.sx - safe.sw)}px; top:${Math.max(14, safe.sy - 24)}px; z-index:15; font-size:11px; font-weight:900; letter-spacing:0.16em; color:${scheme.metaInk}; opacity:0.75; pointer-events:none;">[ ${badge} ]</div>`;
   }
 
@@ -863,7 +1080,7 @@ function renderOrnamentLayer(spec, w, h, safe, scheme, pal) {
 }
 
 /* =========================================================================
- * 6. Dynamic Archetype Resolver (Traits + Harmony + Render + LRU Cache)
+ * 6. Dynamic Archetype Resolver (Traits + Harmony + Director's Mind Render)
  * ========================================================================= */
 const _synthCache = new Map();
 
@@ -872,12 +1089,13 @@ export function getSynthHarmonyTag(id) {
   const fr = SYNTH_FRAMES[s.indices[2]];
   const rh = SYNTH_RHYTHMS[s.indices[3]];
   const or = SYNTH_ORNAMENTS[s.indices[5]];
+  const li = SYNTH_LIGHTINGS[s.indices[8]];
   const isEast = s.placement === 'vertical-spine-seal';
   return {
     era: clamp(fr.retro * -0.45 + (s.partition === 'voronoi-mosaic' ? 0.35 : 0), -0.9, 0.9),
     culture: isEast ? -0.75 : 0.25,
-    energy: clamp(rh.energy + or.energy * 0.7, 0.12, 0.85),
-    finish: fr.finish,
+    energy: clamp(rh.energy + or.energy * 0.65 + li.energy * 0.5, 0.10, 0.85),
+    finish: s.surface === 'frosted-float' ? 'glow' : fr.finish,
     hand: fr.hand,
   };
 }
@@ -885,36 +1103,39 @@ export function getSynthHarmonyTag(id) {
 export function resolveSynthArchetype(id) {
   if (_synthCache.has(id)) return _synthCache.get(id);
   const spec = decodeSynthSpec(id);
-  const [pi, pli, fri, rhi, sci, ori] = spec.indices;
+  const [pi, pli, fri, rhi, sci, ori, , sui, lii] = spec.indices;
   const P = SYNTH_PARTITIONS[pi];
   const PL = SYNTH_PLACEMENTS[pli];
   const FR = SYNTH_FRAMES[fri];
   const RH = SYNTH_RHYTHMS[rhi];
   const SC = SYNTH_SCALES[sci];
   const OR = SYNTH_ORNAMENTS[ori];
+  const SU = SYNTH_SURFACES[sui];
+  const LI = SYNTH_LIGHTINGS[lii];
 
   const traits = {
-    minimalism: clamp((P.min + FR.min + RH.min + SC.min + OR.min) / 5, -1, 1),
-    warmth:     clamp(RH.dark < 0 ? 0.22 : -0.28, -1, 1),
+    minimalism: clamp((P.min + FR.min + RH.min + SC.min + OR.min + SU.min) / 6, -1, 1),
+    warmth:     clamp(RH.dark < 0 ? 0.24 : -0.28 + (LI.id === 'sunbeam-slant' ? 0.25 : 0), -1, 1),
     saturation: clamp(RH.sat, -1, 1),
     darkness:   clamp(RH.dark, -1, 1),
     retro:      clamp(FR.retro, -1, 1),
     tech:       clamp(FR.hand > 0.85 && RH.dark > 0.2 ? 0.55 : -0.15, -1, 1),
-    organic:    clamp(P.id === 'voronoi-mosaic' || FR.id === 'torn-paper' ? 0.45 : -0.55, -1, 1),
+    organic:    clamp(P.id === 'voronoi-mosaic' || FR.id === 'torn-paper' || LI.id === 'mesh-glow' ? 0.45 : -0.50, -1, 1),
     symmetry:   clamp((P.sym + PL.sym) * 0.5, -1, 1),
-    drama:      clamp((P.drama + PL.drama) * 0.5, -1, 1),
+    drama:      clamp((P.drama + PL.drama + SU.drama) / 3, -1, 1),
     eastern:    PL.id === 'vertical-spine-seal' ? 0.88 : -0.20,
-    tactile:    clamp(FR.tactile, -1, 1),
+    tactile:    clamp((FR.tactile + SU.tactile) * 0.5, -1, 1),
     geometric:  clamp(P.geom, -1, 1),
   };
 
   const archObj = {
     id,
-    name: `合成 · ${P.name} × ${PL.name}`,
+    name: `合成 · ${P.name} × ${SU.name}`,
     family: 'procedural-synth',
     grammar: P.grammar,
     topology: PL.topology,
     synthSpec: spec,
+    directorNote: generateDirectorNote(spec),
     traits,
     render({ grid, pal, copy, genome, typoTreat }) {
       const { w, h, pad, spec: aspectSpec } = grid;
@@ -922,7 +1143,6 @@ export function resolveSynthArchetype(id) {
       const rng = createMulberry32(((genome?.seed || 42) ^ (spec.variant * 2654435761)) >>> 0);
       const scheme = resolveRhythmScheme(spec.rhythm, pal);
 
-      // Compute scale-modulated safe area respecting 9:16 & 16:9 platform clearance + frame inset
       const extraInset = spec.frame === 'passe-partout' ? 24 : spec.frame === 'stamp-scallop' || spec.frame === 'ticket-notch' ? 16 : spec.frame === 'giant-brackets' ? 16 : 0;
       const scPad = SC.padMult;
       const pTop = Math.round(pad.top * (aspectSpec.id === '9:16' ? 1.0 : scPad) + extraInset);
@@ -940,60 +1160,111 @@ export function resolveSynthArchetype(id) {
       const hCls = typoTreat?.heroClass || '';
       const rad = spec.frame === 'brutalist-hard' ? 14 : spec.frame === 'swiss-hairline' || spec.frame === 'full-bleed' ? 4 : 10;
       const isBrutal = spec.frame === 'brutalist-hard';
-      const cardBorder = isBrutal
-        ? `3.5px solid ${pal.ink}`
-        : spec.frame === 'full-bleed'
-          ? `1.5px solid ${hexWithAlpha(scheme.lineCol, 0.28)}`
-          : `2px solid ${scheme.lineCol}`;
-      const cardShadow = isBrutal
-        ? `7px 7px 0 ${pal.ink}`
-        : spec.rhythm === 'pastel-layered'
-          ? `0 14px 32px ${pal.shadowKey}`
-          : 'none';
+      const surf = spec.surface || 'solid-card';
 
-      // Only rotate 90deg for horizontal metrics / vector totems; keep upright for CJK single glyphs & user photos!
+      // Only rotate 90deg for horizontal metrics / vector totems; keep upright for CJK single glyphs & user photos
       const fMode = copy._ctx?.focalMode || 'metric';
       const doRotate90 = Boolean(focalBox.rotate90 && fMode !== 'glyph' && fMode !== 'user-image');
       const focalMinSide = Math.min(focalBox.w, focalBox.h);
       const focalAvail = doRotate90 ? focalBox.h * 0.72 : focalBox.w * 0.82;
-      const maxFocalPx = Math.round(Math.min(compact ? 118 : 100, focalMinSide * 0.56));
-      const numSize = fitFontPx(copy.bigNum, focalAvail, Math.max(46, maxFocalPx), 42);
+      const bleedBoost = surf === 'frame-bleed' ? 1.30 : surf === 'cardless-air' ? 1.12 : 1.0;
+      const maxFocalPx = Math.round(Math.min(compact ? 124 : 104, focalMinSide * 0.58) * bleedBoost);
+      const numSize = fitFontPx(copy.bigNum, focalAvail * bleedBoost, Math.max(48, maxFocalPx), 44);
       const focalRad = focalBox.circular ? '50%' : `${rad}px`;
       const focalTilt = spec.partition === 'floating-collage' ? `transform:rotate(${(spec.variant % 2 === 0 ? -3 : 3)}deg);` : '';
 
-      // Hero Box Sizing
-      let heroInnerHtml = '';
-      let heroFontSize = 48;
-      if (heroBox.vertical) {
-        const len = Math.max(5, String(copy.title || '').replace(/\|/g, '').length);
-        heroFontSize = Math.round(clamp((heroBox.h * 0.78) / (len * 0.85), 36, compact ? 58 : 50));
-        heroInnerHtml = `<div class="cl-hero cl-tate ${hCls}" style="font-size:${heroFontSize}px; font-weight:900; color:${scheme.heroInk}; max-height:${heroBox.h - 24}px;">${renderVerticalSpineHtml(copy.title)}</div>`;
+      // Compute surface-specific visual styling & APCA-safe inks (Breaks Box-in-Box!)
+      const canvasHeroInk = ensureReadable(scheme.heroInk, scheme.canvasBg, { minLc: 72, minWcag: 6.5 });
+      const canvasFocalInk = ensureReadable(pal.accent1, scheme.canvasBg, { minLc: 54, minWcag: 3.8 });
+      const hairlineCol = hexWithAlpha(canvasHeroInk, 0.48);
+
+      let focalContainerStyle = '';
+      let heroContainerStyle = '';
+      let activeFocalInk = scheme.focalInk;
+      let activeHeroInk = scheme.heroInk;
+      let heroAccentDash = '';
+
+      if (surf === 'cardless-air') {
+        activeFocalInk = canvasFocalInk;
+        activeHeroInk = canvasHeroInk;
+        focalContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible;`;
+        heroContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible;`;
+        heroAccentDash = `<div style="width:36px; height:3.5px; background:${canvasFocalInk}; margin-bottom:10px;"></div>`;
+      } else if (surf === 'frame-bleed') {
+        activeFocalInk = canvasFocalInk;
+        activeHeroInk = canvasHeroInk;
+        const [bx, by] = focalBox.bleedDir || [0, -1];
+        const tx = Math.round(bx * 26);
+        const ty = Math.round(by * 22);
+        focalContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible; transform:translate(${tx}px, ${ty}px) scale(1.12);`;
+        heroContainerStyle = `background:transparent; border-top:2px solid ${hairlineCol}; box-shadow:none; border-radius:0;`;
+        heroAccentDash = '';
+      } else if (surf === 'editorial-hairline') {
+        activeFocalInk = canvasFocalInk;
+        activeHeroInk = canvasHeroInk;
+        focalContainerStyle = `background:${hexWithAlpha(pal.accent1, scheme.isDarkCanvas ? 0.12 : 0.08)}; border:1.5px solid ${hairlineCol}; box-shadow:none; border-radius:${focalRad};`;
+        heroContainerStyle = `background:transparent; border-top:1.5px solid ${hairlineCol}; border-left:2px solid ${canvasFocalInk}; box-shadow:none; border-radius:0;`;
+      } else if (surf === 'frosted-float') {
+        const glassBgF = hexWithAlpha(scheme.focalBg, 0.78);
+        const glassBgH = hexWithAlpha(scheme.heroBg, scheme.isDarkCanvas ? 0.72 : 0.78);
+        const glassRim = hexWithAlpha(scheme.isDarkCanvas ? '#FFFFFF' : pal.ink, 0.24);
+        focalContainerStyle = `background:${glassBgF}; border:1.5px solid ${glassRim}; border-radius:${focalRad}; box-shadow:0 18px 42px rgba(0,0,0,0.18); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);`;
+        heroContainerStyle = `background:${glassBgH}; border:1.5px solid ${glassRim}; border-radius:${rad}px; box-shadow:0 18px 42px rgba(0,0,0,0.16); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);`;
       } else {
-        const fitted = fitPunchHeadline(copy.title, Math.max(140, heroBox.w - 36), compact ? 56 : 52, 36, copy.keyword);
-        heroFontSize = fitted.size;
-        heroInnerHtml = `<div class="cl-hero ${hCls}" style="font-size:${heroFontSize}px; color:${scheme.heroInk}; width:100%;">${fitted.html}</div>`;
+        // 'solid-card'
+        const cardBorder = isBrutal
+          ? `3.5px solid ${pal.ink}`
+          : spec.frame === 'full-bleed'
+            ? `1.5px solid ${hexWithAlpha(scheme.lineCol, 0.28)}`
+            : `2px solid ${scheme.lineCol}`;
+        const cardShadow = isBrutal
+          ? `7px 7px 0 ${pal.ink}`
+          : spec.rhythm === 'pastel-layered'
+            ? `0 14px 32px ${pal.shadowKey}`
+            : 'none';
+        focalContainerStyle = `background:${scheme.focalBg}; border:${cardBorder}; border-radius:${focalRad}; box-shadow:${cardShadow};`;
+        heroContainerStyle = `background:${scheme.heroBg}; border:${cardBorder}; border-radius:${rad}px; box-shadow:${cardShadow};`;
       }
 
-      const heroTilt = spec.partition === 'floating-collage' ? `transform:rotate(${(spec.variant % 2 === 0 ? 2 : -2)}deg);` : '';
+      // Hero Box Sizing
+      let heroInnerHtml = '';
+      if (heroBox.vertical) {
+        const len = Math.max(5, String(copy.title || '').replace(/\|/g, '').length);
+        const heroFontSize = Math.round(clamp((heroBox.h * 0.78) / (len * 0.85), 36, compact ? 58 : 50));
+        heroInnerHtml = `<div class="cl-hero cl-tate ${hCls}" style="font-size:${heroFontSize}px; font-weight:900; color:${activeHeroInk}; max-height:${heroBox.h - 24}px;">${renderVerticalSpineHtml(copy.title)}</div>`;
+      } else {
+        const fitted = fitPunchHeadline(copy.title, Math.max(140, heroBox.w - 32), compact ? 58 : 54, 36, copy.keyword);
+        heroInnerHtml = `<div class="cl-hero ${hCls}" style="font-size:${fitted.size}px; color:${activeHeroInk}; width:100%;">${fitted.html}</div>`;
+      }
+
+      const heroTilt = spec.partition === 'floating-collage' && surf === 'solid-card'
+        ? `transform:rotate(${(spec.variant % 2 === 0 ? 2 : -2)}deg);`
+        : '';
       const hideChrome = Boolean(copy._ctx?.hideChrome && copy._ctx?.contentMode !== 'data-promo');
-      const brandLabel = copy.brand ? `<span class="mono" style="font-size:12px; font-weight:900; letter-spacing:0.14em; color:${scheme.heroInk}; opacity:0.65;">${escapeHtml(copy.brand)}</span>` : '';
-      const ctaLabel = !hideChrome && copy.ctaPrimary ? `<span class="mono" style="font-size:13px; font-weight:900; color:${scheme.heroInk}; opacity:0.78;">${escapeHtml(copy.ctaPrimary)} →</span>` : '';
+      const brandLabel = copy.brand
+        ? `<span class="mono" style="font-size:12px; font-weight:900; letter-spacing:0.14em; color:${activeHeroInk}; opacity:0.65;">${escapeHtml(copy.brand)}</span>`
+        : '';
+      const ctaLabel = !hideChrome && copy.ctaPrimary
+        ? `<span class="mono" style="font-size:13px; font-weight:900; color:${activeHeroInk}; opacity:0.78;">${escapeHtml(copy.ctaPrimary)} →</span>`
+        : '';
+      const isCardClass = surf === 'solid-card' || surf === 'frosted-float' ? 'cl-card' : '';
 
       return `<div style="position:absolute; inset:0; background:${scheme.canvasBg}; z-index:0;"></div>
       ${renderPartitionLayer(spec, w, h, scheme, pal, rng)}
+      ${renderAtmosphericLightingLayer(spec, w, h, focalBox, scheme, pal)}
       ${renderFrameChromeLayer(spec, w, h, safe, scheme, pal, rng)}
       ${renderOrnamentLayer(spec, w, h, safe, scheme, pal)}
 
-      <!-- Mathematically Disjoint Focal Container -->
-      <div class="cl-card" style="position:absolute; left:${focalBox.x}px; top:${focalBox.y}px; width:${focalBox.w}px; height:${focalBox.h}px; z-index:11; background:${scheme.focalBg}; color:${scheme.focalInk}; border:${cardBorder}; border-radius:${focalRad}; box-shadow:${cardShadow}; padding:14px; display:flex; align-items:center; justify-content:center; overflow:hidden; ${focalTilt}">
-        <div class="cl-big-num mono" style="font-size:${numSize}px; font-weight:900; line-height:0.86; color:${scheme.focalInk}; ${doRotate90 ? 'transform:rotate(90deg); white-space:nowrap;' : 'text-align:center;'}">${renderBigNumHtml(copy.bigNum)}</div>
+      <!-- Director-Styled Mathematically Disjoint Focal Zone -->
+      <div class="${isCardClass}" style="position:absolute; left:${focalBox.x}px; top:${focalBox.y}px; width:${focalBox.w}px; height:${focalBox.h}px; z-index:11; color:${activeFocalInk}; padding:14px; display:flex; align-items:center; justify-content:center; ${focalContainerStyle} ${focalTilt}">
+        <div class="cl-big-num mono" style="font-size:${numSize}px; font-weight:900; line-height:0.86; color:${activeFocalInk}; ${doRotate90 ? 'transform:rotate(90deg); white-space:nowrap;' : 'text-align:center;'}">${renderBigNumHtml(copy.bigNum)}</div>
       </div>
 
-      <!-- Mathematically Disjoint Editorial Hero Container -->
-      <div class="cl-card" style="position:absolute; left:${heroBox.x}px; top:${heroBox.y}px; width:${heroBox.w}px; height:${heroBox.h}px; z-index:12; background:${scheme.heroBg}; color:${scheme.heroInk}; border:${cardBorder}; border-radius:${rad}px; box-shadow:${cardShadow}; padding:${heroBox.vertical ? '14px 10px' : '16px 18px'}; display:flex; flex-direction:column; justify-content:space-between; align-items:${heroBox.centered ? 'center' : heroBox.vertical ? 'center' : 'flex-start'}; text-align:${heroBox.centered ? 'center' : 'left'}; overflow:hidden; ${heroTilt}">
+      <!-- Director-Styled Mathematically Disjoint Hero Zone -->
+      <div class="${isCardClass}" style="position:absolute; left:${heroBox.x}px; top:${heroBox.y}px; width:${heroBox.w}px; height:${heroBox.h}px; z-index:12; color:${activeHeroInk}; padding:${heroBox.vertical ? '14px 10px' : surf === 'cardless-air' ? '8px 6px' : '16px 18px'}; display:flex; flex-direction:column; justify-content:space-between; align-items:${heroBox.centered ? 'center' : heroBox.vertical ? 'center' : 'flex-start'}; text-align:${heroBox.centered ? 'center' : 'left'}; ${heroContainerStyle} ${heroTilt}">
         ${!heroBox.vertical && brandLabel ? `<div>${brandLabel}</div>` : ''}
-        <div style="margin:auto 0; width:100%; display:flex; justify-content:${heroBox.centered || heroBox.vertical ? 'center' : 'flex-start'};">${heroInnerHtml}</div>
-        ${!heroBox.vertical && ctaLabel ? `<div style="width:100%; border-top:1.5px solid ${hexWithAlpha(scheme.heroInk, 0.2)}; padding-top:8px; display:flex; justify-content:space-between; align-items:center;">${ctaLabel}</div>` : ''}
+        <div style="margin:auto 0; width:100%; display:flex; flex-direction:column; align-items:${heroBox.centered || heroBox.vertical ? 'center' : 'flex-start'};">${!heroBox.vertical ? heroAccentDash : ''}${heroInnerHtml}</div>
+        ${!heroBox.vertical && ctaLabel ? `<div style="width:100%; border-top:1.5px solid ${hexWithAlpha(activeHeroInk, 0.2)}; padding-top:8px; display:flex; justify-content:space-between; align-items:center;">${ctaLabel}</div>` : ''}
       </div>`;
     },
   };

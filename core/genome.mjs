@@ -28,7 +28,7 @@ import {
   listArchetypesByTopology,
 } from './archetypes/index.mjs';
 import { evaluateHarmony, harmonyAcceptProb } from './harmony.mjs';
-import { randomSynthArchetypeId } from './layout_synthesizer.mjs';
+import { randomSynthArchetypeId, sampleDirectorCutSynthId } from './layout_synthesizer.mjs';
 
 export const LATENT_DIMS = [
   { key: 'minimalism', label: '极简留白', low: '高密丰富', high: '克制留白' },
@@ -128,11 +128,14 @@ function drawRawGenome(palettes, rng, seed, opts = {}) {
     constraints.blockedSkins?.length ||
     constraints.blockedArts?.length;
 
-  // Optional v3.0 Infinite Procedural Layout Synthesizer sampling (default synthRate = 0 for legacy parity)
+  // Optional v3.0/v3.1 Infinite Procedural Layout Synthesizer & Director's Cut sampling
   const synthRate = opts.synthRate ?? constraints.synthRate ?? 0;
   let arch;
   if (!constraints.lockedArchetype && !constraints.lockedFamily && synthRate > 0 && rng() < synthRate) {
-    arch = getArchetype(randomSynthArchetypeId(rng, { lockedTopology: constraints.lockedTopology }));
+    const synthId = constraints.directorCut
+      ? sampleDirectorCutSynthId(rng, { lockedTopology: constraints.lockedTopology })
+      : randomSynthArchetypeId(rng, { lockedTopology: constraints.lockedTopology });
+    arch = getArchetype(synthId);
   } else {
     // Filter archetypes using O(1) pre-indexed pools when no blocklists are active
     let archPool;

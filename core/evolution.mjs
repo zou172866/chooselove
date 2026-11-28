@@ -203,6 +203,7 @@ export function reactionTimeWeight(rtMs) {
 function residualPriorVar(key) {
   if (key.startsWith('topo:')) return PRIOR_VAR_RES_TOPO;
   if (key.startsWith('synth-part:')) return 0.22;
+  if (key.startsWith('synth-surf:')) return 0.18;
   if (key.startsWith('synth-frame:')) return 0.15;
   return key.startsWith('arch:') ? PRIOR_VAR_RES_ARCH : PRIOR_VAR_RES_OTHER;
 }
@@ -222,6 +223,7 @@ export function genomeResidualKeys(genome) {
   if (isSynthArchetypeId(genome.archetypeId)) {
     const s = decodeSynthSpec(genome.archetypeId);
     keys.push(`synth-part:${s.partition}`);
+    keys.push(`synth-surf:${s.surface}`);
     keys.push(`synth-frame:${s.frame}`);
   }
   return keys;

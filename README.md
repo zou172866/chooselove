@@ -1,9 +1,9 @@
-# ChooseLove v1.0 · 选出你热爱的视觉审美
+# ChooseLove v1.1 · 选出你热爱的视觉审美
 
-> **本地零 Token 消耗、零第三方依赖、零版权风险的视觉审美进化与无限排版工作室**  
-> Local zero-token visual aesthetic evolution console & parametric layout studio — pick what you love across 87 handcrafted archetypes + a 6-axis infinite procedural layout synthesizer (`184,320+` structures × 36 continuous variants), converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
+> **本地零 Token 消耗、零第三方依赖、零版权风险的视觉审美进化与导演直觉无限排版工作室**  
+> Local zero-token visual aesthetic evolution console & Director's Mind parametric layout studio — pick what you love across 87 handcrafted archetypes + an 8-axis Director's Mind infinite layout synthesizer (`4,608,000+` structures × 36 continuous variants), converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
 
-[![Version](https://img.shields.io/badge/Version-1.0.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/Version-1.1.0-ff69b4.svg)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-green.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/Runtime%20Dependencies-0-brightgreen.svg)](#)
@@ -17,20 +17,22 @@
 2. **模板库永远不够用**，看腻了固定框格，且模板内容绑死营销文案会限制表达；
 3. **AI 生图中文容易崩字、难控小红书/B站/抖音防裁切安全区、还怕隐性版权雷**。
 
-**ChooseLove v1.0** 把「审美盲选 + 内容解放 + 无限程序化排版引擎」完整搬到本机浏览器里：
+**ChooseLove v1.1** 把「审美盲选 + 内容解放 + 导演直觉无限排版引擎」完整搬到本机浏览器里：
 - **连刷 100～500 轮 0 大模型 Token 消耗**：统一选择集贝叶斯大脑（Laplace MAP 重拟合 + RBF 多峰 + 稀疏残差），单轮耗时 `< 3 ms`；
 - **100% 矢量 + 免费商用开源字体**：严禁中文伪斜体（`font-synthesis: none` + `palt/kern`）、零 Emoji 豆腐块、全站零进度条、180px 手机双列缩略图可读性达标；
 - **收敛即资产**：一键导出 `--p` 个人品味档案短码、`--sref` 单图配方、含 3 层同色相 AO 阴影的 CSS Design Tokens、给 AI 直接可读的 **`DESIGN.md` 审美宪法**，以及四尺寸 `@2x` 无损 PNG。
 
 ---
 
-## 核心特性（v1.0.0）
+## 核心特性（v1.1.0 · 导演直觉引擎 Director's Mind）
 
-### 1. 87 套原创手工艺骨架 + 6 维无限程序化排版合成器（`184,320+` 结构组合）
+### 1. 87 套原创手工艺骨架 + 8 维「导演直觉」无限排版合成器（`4,608,000+` 结构组合）
 - **87 套原创手工骨架（`core/archetypes/`）**：涵盖 10 大宏观构图语法、12 套国际经典海报大师骨架与 20 套原创签名骨架，自带「排版图鉴」一览与 `W` 键「留色换排版」。
-- **6 维乐高无限排版合成器（`core/layout_synthesizer.mjs`）**：
-  - 6 条正交构图轴：**几何空间分割（16 种，含真 Sutherland-Hodgman Voronoi 细胞、BSP 蒙德里安、Squarified Treemap、黄金螺旋、瑞士网格等）× 标题编排（12）× 焦点视觉槽（10）× 构图重心（4）× 画面张力（4）× 装饰节奏（6）** = **`184,320` 种骨架结构** × 36 组连续参数微调。
-  - 支持固定维度抽卡、12 格随机瀑布流、两张无限排版自由乐高杂交，以及盲选页 `87经典 / 混合无限∞ / 纯无限∞` 无缝切换。
+- **8 维导演直觉无限排版合成器（`core/layout_synthesizer.mjs`）**：
+  - 8 条正交构图与空气感维度：**几何空间分割（16 种，含真 Sutherland-Hodgman Voronoi 细胞、BSP 蒙德里安、Squarified Treemap、黄金螺旋、瑞士网格等）× 标题编排（12）× 去框/破框载体（5）× 电影光影空气层（5）× 焦点视觉槽（10）× 构图重心（4）× 画面张力（4）× 装饰节奏（6）** = **`4,608,000` 种骨架结构** × 36 组连续参数微调（向下完全兼容 v1.0 的 7 位 `synth:` 短码）。
+  - **打破“盒子套盒子”的 5 大载体语言**：`cardless-air`（无框直接呼吸）、`frame-bleed`（巨物破框出血）、`editorial-hairline`（极细展签分割）、`frosted-float`（柔光毛玻璃层）、`solid-card`（经典色块实体），配合 **70/25/5 负空间呼吸节奏**。
+  - **5 大电影光影空气层**：`none`、`mesh-glow`（双色弥散光晕）、`spotlight`（剧场聚光暗角）、`sunbeam-slant`（午后斜射窗光）、`horizon-haze`（地平线呼吸雾）。
+  - **导演特调采样 & 一句话导演手记**：`sampleDirectorCutSynthId()` 优先生成去框留白、破框张力与电影光影方案；`generateDirectorNote()` 为每张排版附上中文构图心法；盲选页支持 `87经典 / 混合无限∞ / 纯无限∞ / 导演特调∞` 四档切换，贝叶斯大脑通过 `synth-surf:` 残差自动学习你偏爱的无框/破框载体风格。
 
 ### 2. 全题材内容解放万能画布（`core/content_modes.mjs`）
 - 彻底打破“只能做工具测评封面”的限制，全局表达栏一键切换 **6 大内容模式**（默认 **`纯视觉无文案`**，零营销字、12 枚纯数学矢量图腾与抽象排版节奏条）：
@@ -88,7 +90,7 @@ npm run build
 ## 常用脚本
 
 ```bash
-npm test                       # 运行全量自动化测试（12 项核心/渲染/合成器/贝叶斯回归）
+npm test                       # 运行全量自动化测试（13 项核心/渲染/导演直觉合成器/贝叶斯回归）
 npm run build                  # 打包零依赖离线单文件 -> dist/chooselove-standalone.html
 npm run export -- --showcase   # 渲染四尺寸 @2x PNG + 180px 手机双列缩略图检验表
 npm run fetch-palettes         # 重新打包 1,633+ 离线色库 -> data/palettes_bundle.json & .mjs

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>ChooseLove v1.0 · 无限乐高排版合成器 & 纯粹审美万能画布</title>
+  <title>ChooseLove v1.1 · 导演直觉无限合成器 & 纯粹审美万能画布</title>
   <link rel="stylesheet" href="/ui/styles.css"/>
 </head>
 <body>
@@ -121,10 +121,11 @@
               <button class="cl-pill-btn" data-aspect="16:9">16:9 B站</button>
             </div>
             <div class="cl-mode-toggles">
-              <div class="cl-aspect-pills" id="duel-synth-pills" title="控制盲选库：87 套手作经典 vs 混入 18 万+ 乐高无限合成排版">
-                <button class="cl-pill-btn" data-synth-rate="0">87经典</button>
-                <button class="cl-pill-btn active" data-synth-rate="0.55">混合无限∞</button>
-                <button class="cl-pill-btn" data-synth-rate="1">纯无限∞</button>
+              <div class="cl-aspect-pills" id="duel-synth-pills" title="控制盲选库：87 经典 / 混合无限 / 纯无限 / 导演特调（无框呼吸+电影光影）">
+                <button class="cl-pill-btn" data-synth-rate="0" data-director="0">87经典</button>
+                <button class="cl-pill-btn active" data-synth-rate="0.55" data-director="1">混合无限∞</button>
+                <button class="cl-pill-btn" data-synth-rate="1" data-director="0">纯无限∞</button>
+                <button class="cl-pill-btn" data-synth-rate="1" data-director="1">导演特调∞</button>
               </div>
               <button id="btn-feed-180" class="cl-pill-btn" title="切换小红书双列 180px 信息流实感预览">180px 信息流</button>
               <button id="btn-quad-mode" class="cl-pill-btn" title="切换 2x2 四图 Plackett-Luce 快刷模式 (快捷键 1/2/3/4)">2×2 四图快刷</button>
@@ -208,21 +209,22 @@
           </div>
         </section>
 
-        <!-- VIEW 1C: INFINITE PROCEDURAL LEGO LAYOUT SYNTHESIZER (184,320+ COMBINATIONS) -->
+        <!-- VIEW 1C: INFINITE PROCEDURAL LEGO LAYOUT SYNTHESIZER + DIRECTOR'S MIND -->
         <section id="view-synth" class="cl-view">
           <div class="cl-panel-head">
             <div>
-              <h2>无限乐高排版合成器 · 184,320+ 空间组合 ∞</h2>
-              <p class="cl-sub">把空间切分（Voronoi / BSP / Treemap / 黄金格 / 拱门 / 斜切等 12 种算法）× 视线流向 × 装帧构造 × 色彩节奏 × 比例 × 装饰拆成 6 块乐高，可任意锁定单维无限衍生，与纯抽象/传图模式实时联动。</p>
+              <h2>无限乐高排版合成器 · 导演直觉引擎 (460万+ 组合 ∞)</h2>
+              <p class="cl-sub">融合「去框呼吸 / 破框出血 / 70-25-5 黄金留白 / 电影光影空气层」8 维正交构图基因；每张图附带一句实时生成的构图心法手记，并可锁定任意维度无限衍生。</p>
             </div>
             <div class="cl-btn-row">
-              <button id="btn-synth-roll" class="cl-btn cl-btn-primary">换一批 12 套无限灵感 ∞</button>
+              <button id="btn-synth-director" class="cl-btn cl-btn-accent" title="按导演直觉权重生成 12 套：优先无框呼吸、破框出血与电影光影">导演特调 12 套</button>
+              <button id="btn-synth-roll" class="cl-btn cl-btn-primary">自由随机 12 套 ∞</button>
               <button id="btn-synth-pal-mode" class="cl-pill-btn" title="切换同色板纯比排版 vs 多样色板预览">统一套用当前配色</button>
-              <button id="btn-synth-unlock-all" class="cl-btn cl-btn-ghost">清空 6 维锁定</button>
+              <button id="btn-synth-unlock-all" class="cl-btn cl-btn-ghost">清空 8 维锁定</button>
             </div>
           </div>
 
-          <!-- 6-Axis Lego Builder Control Bench -->
+          <!-- 8-Axis Lego & Art-Direction Builder Bench -->
           <div class="cl-synth-bench" id="synth-bench">
             <div class="cl-synth-slot" data-axis="partition">
               <div class="cl-synth-slot-head"><span>1. 空间切分 (12)</span><button class="cl-lock-pill" data-synth-lock="partition" title="锁定/解锁空间切分算法">随机</button></div>
@@ -232,20 +234,28 @@
               <div class="cl-synth-slot-head"><span>2. 视线流向 (8)</span><button class="cl-lock-pill" data-synth-lock="placement" title="锁定/解锁视线流向">随机</button></div>
               <select id="synth-placement" class="cl-select-sm"></select>
             </div>
+            <div class="cl-synth-slot" data-axis="surface">
+              <div class="cl-synth-slot-head"><span>3. 去框载体 (5)</span><button class="cl-lock-pill" data-synth-lock="surface" title="锁定/解锁去框与破框表面形态">随机</button></div>
+              <select id="synth-surface" class="cl-select-sm"></select>
+            </div>
+            <div class="cl-synth-slot" data-axis="lighting">
+              <div class="cl-synth-slot-head"><span>4. 光影空气 (5)</span><button class="cl-lock-pill" data-synth-lock="lighting" title="锁定/解锁电影级光影氛围">随机</button></div>
+              <select id="synth-lighting" class="cl-select-sm"></select>
+            </div>
             <div class="cl-synth-slot" data-axis="frame">
-              <div class="cl-synth-slot-head"><span>3. 装帧构造 (8)</span><button class="cl-lock-pill" data-synth-lock="frame" title="锁定/解锁装帧构造">随机</button></div>
+              <div class="cl-synth-slot-head"><span>5. 装帧构造 (8)</span><button class="cl-lock-pill" data-synth-lock="frame" title="锁定/解锁装帧构造">随机</button></div>
               <select id="synth-frame" class="cl-select-sm"></select>
             </div>
             <div class="cl-synth-slot" data-axis="rhythm">
-              <div class="cl-synth-slot-head"><span>4. 色彩节奏 (6)</span><button class="cl-lock-pill" data-synth-lock="rhythm" title="锁定/解锁色彩节奏">随机</button></div>
+              <div class="cl-synth-slot-head"><span>6. 色彩节奏 (6)</span><button class="cl-lock-pill" data-synth-lock="rhythm" title="锁定/解锁色彩节奏">随机</button></div>
               <select id="synth-rhythm" class="cl-select-sm"></select>
             </div>
             <div class="cl-synth-slot" data-axis="scale">
-              <div class="cl-synth-slot-head"><span>5. 比例密度 (5)</span><button class="cl-lock-pill" data-synth-lock="scale" title="锁定/解锁比例密度">随机</button></div>
+              <div class="cl-synth-slot-head"><span>7. 留白比例 (5)</span><button class="cl-lock-pill" data-synth-lock="scale" title="锁定/解锁留白与比例密度">随机</button></div>
               <select id="synth-scale" class="cl-select-sm"></select>
             </div>
             <div class="cl-synth-slot" data-axis="ornament">
-              <div class="cl-synth-slot-head"><span>6. 装饰语言 (8)</span><button class="cl-lock-pill" data-synth-lock="ornament" title="锁定/解锁装饰语言">随机</button></div>
+              <div class="cl-synth-slot-head"><span>8. 装饰语言 (8)</span><button class="cl-lock-pill" data-synth-lock="ornament" title="锁定/解锁装饰语言">随机</button></div>
               <select id="synth-ornament" class="cl-select-sm"></select>
             </div>
           </div>

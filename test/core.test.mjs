@@ -54,11 +54,16 @@ import {
   SYNTH_RHYTHMS,
   SYNTH_SCALES,
   SYNTH_ORNAMENTS,
+  SYNTH_SURFACES,
+  SYNTH_LIGHTINGS,
   SYNTH_TOTAL_COMBINATIONS,
+  SYNTH_DIRECTOR_COMBINATIONS,
   isSynthArchetypeId,
   encodeSynthSpec,
   decodeSynthSpec,
   randomSynthArchetypeId,
+  sampleDirectorCutSynthId,
+  generateDirectorNote,
   crossbreedSynthIds,
   mutateSynthId,
   computeVoronoiCells,
@@ -922,7 +927,7 @@ test('12. v3.0 Infinite Procedural Layout Synthesizer: 184,320+ Combos, Voronoi 
     variant: 19,
   };
   const sid = encodeSynthSpec(spec);
-  assert.ok(isSynthArchetypeId(sid) && sid.length === 13, `Unexpected synth id format: ${sid}`);
+  assert.ok(isSynthArchetypeId(sid) && sid.length === 15, `Unexpected synth id format: ${sid}`);
   const dec = decodeSynthSpec(sid);
   assert.equal(dec.partition, 'voronoi-mosaic');
   assert.equal(dec.placement, 'focal-tr-hero-bl');
@@ -996,4 +1001,79 @@ test('12. v3.0 Infinite Procedural Layout Synthesizer: 184,320+ Combos, Voronoi 
   }
   const msPerRound = (performance.now() - t0) / 60;
   assert.ok(msPerRound <= 3.0, `Infinite synth latency ${msPerRound.toFixed(2)}ms/round exceeded 3.0ms budget`);
+});
+
+test('13. v3.1 Director Mind Layer: 5 Cardless/Bleed Surfaces, 5 Cinematic Lightings, Legacy 7-Char Compat & Director Cut Prior', () => {
+  assert.equal(SYNTH_SURFACES.length, 5);
+  assert.equal(SYNTH_LIGHTINGS.length, 5);
+  assert.equal(SYNTH_DIRECTOR_COMBINATIONS, 4608000);
+
+  // 1) Legacy v3.0 7-char synth ID decodes backward-compatibly as solid-card + none
+  const legacyDec = decodeSynthSpec('synth:213014k');
+  assert.equal(legacyDec.partition, 'voronoi-mosaic');
+  assert.equal(legacyDec.surface, 'solid-card');
+  assert.equal(legacyDec.lighting, 'none');
+
+  // 2) Full 9-char round-trip + --sref round-trip + Director Note
+  const dId = encodeSynthSpec({
+    partition: 'roman-arch',
+    placement: 'focal-tl-hero-br',
+    frame: 'full-bleed',
+    rhythm: 'editorial-paper',
+    scale: 'airy-gallery',
+    ornament: 'none',
+    surface: 'cardless-air',
+    lighting: 'sunbeam-slant',
+    variant: 11,
+  });
+  const dDec = decodeSynthSpec(dId);
+  assert.equal(dDec.surface, 'cardless-air');
+  assert.equal(dDec.lighting, 'sunbeam-slant');
+  const note = generateDirectorNote(dId);
+  assert.ok(note.includes('无框呼吸') && note.includes('午后斜射窗光'), `Unexpected director note: ${note}`);
+
+  // 3) Exhaustive render check across all 5 surfaces x 5 lightings (zero errors, zero promo leak)
+  const promoRe = /反重力|偷吃|46%|免费开源|开源一键防/;
+  const visibleText = (h) => h.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+  for (let si = 0; si < SYNTH_SURFACES.length; si++) {
+    for (let li = 0; li < SYNTH_LIGHTINGS.length; li++) {
+      const id = encodeSynthSpec({
+        partition: SYNTH_PARTITIONS[(si * 5 + li) % SYNTH_PARTITIONS.length].id,
+        placement: SYNTH_PLACEMENTS[(si + li) % SYNTH_PLACEMENTS.length].id,
+        frame: SYNTH_FRAMES[si % SYNTH_FRAMES.length].id,
+        rhythm: SYNTH_RHYTHMS[li % SYNTH_RHYTHMS.length].id,
+        scale: 'airy-gallery',
+        ornament: 'none',
+        surface: SYNTH_SURFACES[si].id,
+        lighting: SYNTH_LIGHTINGS[li].id,
+        variant: si * 5 + li,
+      });
+      const g = createGenome({ archetypeId: id, palette: P[(si * 5 + li) % P.length], seed: 9000 + si * 10 + li });
+      const frag = renderCoverFragment(g, { contentMode: 'pure-abstract' }, { aspect: '3:4' });
+      assert.ok(!promoRe.test(visibleText(frag.html)), `Promo leaked in director surface=${SYNTH_SURFACES[si].id}`);
+      assert.ok(frag.html.includes('cl-focal-art') && frag.html.includes('cl-hero'));
+    }
+  }
+
+  // 4) Director's Cut sampling favors non-boxy surfaces (>= 75%) & tracks synth-surf: residual + <= 3.0ms/round
+  const rng = createMulberry32(20261131);
+  let airyCount = 0;
+  for (let i = 0; i < 80; i++) {
+    const id = sampleDirectorCutSynthId(rng);
+    const sp = decodeSynthSpec(id);
+    if (sp.surface !== 'solid-card') airyCount++;
+  }
+  assert.ok(airyCount >= 60, `Expected >= 60/80 non-boxy Director Cut layouts, got ${airyCount}`);
+
+  const prof = createTasteProfile({ name: 'director-bench' });
+  prof.constraints.synthRate = 1.0;
+  prof.constraints.directorCut = true;
+  const t0 = performance.now();
+  for (let r = 0; r < 50; r++) {
+    const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
+    assert.ok(genomeResidualKeys(pr.left).some((k) => k.startsWith('synth-surf:')));
+    recordDuelOutcome(prof, pr.left, pr.right, r % 2 === 0 ? 'left' : 'right', { rng });
+  }
+  const msPerRound = (performance.now() - t0) / 50;
+  assert.ok(msPerRound <= 3.0, `Director Cut latency ${msPerRound.toFixed(2)}ms/round exceeded 3.0ms budget`);
 });

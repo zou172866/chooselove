@@ -44,7 +44,11 @@ import {
   SYNTH_RHYTHMS,
   SYNTH_SCALES,
   SYNTH_ORNAMENTS,
+  SYNTH_SURFACES,
+  SYNTH_LIGHTINGS,
   randomSynthArchetypeId,
+  sampleDirectorCutSynthId,
+  generateDirectorNote,
   decodeSynthSpec,
   encodeSynthSpec,
 } from '../core/layout_synthesizer.mjs';
@@ -118,7 +122,8 @@ const state = {
   atlasFilter: 'all',
   atlasUseCurrentPal: false,
   synthUseCurrentPal: false,
-  synthLocked: { partition: '', placement: '', frame: '', rhythm: '', scale: '', ornament: '' },
+  synthDirectorMode: true,
+  synthLocked: { partition: '', placement: '', surface: '', lighting: '', frame: '', rhythm: '', scale: '', ornament: '' },
   synthBatch: [],
   synthRollNonce: 1,
   xrayOpen: false,
@@ -284,6 +289,9 @@ function genomeCaption(genome) {
   const topo = getTopologyMeta(arch.topology || 'top-title');
   const skin = MATERIAL_SKIN_MAP.get(genome.skinId);
   const art = getArtLayer(genome.artLayerId);
+  if (arch.directorNote) {
+    return `${arch.name} [${topo.short}] · ${arch.directorNote}`;
+  }
   return `${arch.name} [${topo.short}] · ${skin?.name || genome.skinId} · ${art?.name || genome.artLayerId}`;
 }
 
@@ -1073,14 +1081,19 @@ function populateStaticControls() {
   };
   fillSynthSelect('synth-partition', SYNTH_PARTITIONS);
   fillSynthSelect('synth-placement', SYNTH_PLACEMENTS);
+  fillSynthSelect('synth-surface', SYNTH_SURFACES);
+  fillSynthSelect('synth-lighting', SYNTH_LIGHTINGS);
   fillSynthSelect('synth-frame', SYNTH_FRAMES);
   fillSynthSelect('synth-rhythm', SYNTH_RHYTHMS);
   fillSynthSelect('synth-scale', SYNTH_SCALES);
   fillSynthSelect('synth-ornament', SYNTH_ORNAMENTS);
 
-  // Default UI blind-pick blends 87 handcrafted + infinite synthesizer (0.55) unless already set
+  // Default UI blind-pick blends 87 handcrafted + Director's Cut infinite synthesizer (0.55)
   const prof = activeProfile();
-  if (prof.constraints.synthRate === undefined) prof.constraints.synthRate = 0.55;
+  if (prof.constraints.synthRate === undefined) {
+    prof.constraints.synthRate = 0.55;
+    prof.constraints.directorCut = true;
+  }
   syncDuelSynthPills();
   syncSynthBenchControls();
   syncCopyInputs();
@@ -1088,15 +1101,19 @@ function populateStaticControls() {
 }
 
 function syncDuelSynthPills() {
-  const rate = activeProfile().constraints.synthRate ?? 0.55;
+  const c = activeProfile().constraints;
+  const rate = c.synthRate ?? 0.55;
+  const dir = Boolean(c.directorCut);
   document.querySelectorAll('#duel-synth-pills .cl-pill-btn').forEach((b) => {
     const v = Number(b.dataset.synthRate);
-    b.classList.toggle('active', Math.abs(v - rate) < 0.05);
+    const bDir = b.dataset.director === '1';
+    const match = v === 0 ? rate === 0 : Math.abs(v - rate) < 0.05 && bDir === dir;
+    b.classList.toggle('active', match);
   });
 }
 
 function syncSynthBenchControls() {
-  const axes = ['partition', 'placement', 'frame', 'rhythm', 'scale', 'ornament'];
+  const axes = ['partition', 'placement', 'surface', 'lighting', 'frame', 'rhythm', 'scale', 'ornament'];
   for (const ax of axes) {
     const val = state.synthLocked[ax] || '';
     const sel = $(`synth-${ax}`);
@@ -1113,7 +1130,8 @@ function syncSynthBenchControls() {
   if ($('btn-synth-pal-mode')) $('btn-synth-pal-mode').classList.toggle('active', state.synthUseCurrentPal);
 }
 
-function rollSynthBatch() {
+function rollSynthBatch(useDirector = state.synthDirectorMode) {
+  state.synthDirectorMode = Boolean(useDirector);
   const locked = {};
   for (const [k, v] of Object.entries(state.synthLocked)) {
     if (v) locked[k] = v;
@@ -1124,7 +1142,9 @@ function rollSynthBatch() {
   let guard = 0;
   while (batch.length < 12 && guard < 120) {
     guard++;
-    const archId = randomSynthArchetypeId(rng, { locked });
+    const archId = state.synthDirectorMode
+      ? sampleDirectorCutSynthId(rng, { locked })
+      : randomSynthArchetypeId(rng, { locked });
     if (seen.has(archId) && guard < 80) continue;
     seen.add(archId);
     const pal = state.synthUseCurrentPal
@@ -1145,11 +1165,11 @@ function rollSynthBatch() {
   state.synthBatch = batch;
 }
 
-function renderSynthView(reroll = false) {
+function renderSynthView(reroll = false, useDirector = state.synthDirectorMode) {
   const gridEl = $('synth-grid');
   if (!gridEl) return;
   syncSynthBenchControls();
-  if (reroll || !state.synthBatch.length) rollSynthBatch();
+  if (reroll || !state.synthBatch.length) rollSynthBatch(useDirector);
 
   if (state.synthUseCurrentPal) {
     const pinned = activeProfile().constraints.lockedPalette || state.duel?.left?.palette || allPalettes()[0];
@@ -1166,9 +1186,9 @@ function renderSynthView(reroll = false) {
       const arch = getArchetype(g.archetypeId);
       const sp = decodeSynthSpec(g.archetypeId);
       const pName = SYNTH_PARTITIONS[sp.indices[0]].name;
-      const plName = SYNTH_PLACEMENTS[sp.indices[1]].name;
-      const frName = SYNTH_FRAMES[sp.indices[2]].name;
-      const orName = SYNTH_ORNAMENTS[sp.indices[5]].name;
+      const suName = SYNTH_SURFACES[sp.indices[7]].name;
+      const liName = SYNTH_LIGHTINGS[sp.indices[8]].name;
+      const note = arch.directorNote || generateDirectorNote(sp);
       const frag = renderCoverFragment(g, state.copy, {
         aspect: state.aspect,
         highDetail: false,
@@ -1184,18 +1204,15 @@ function renderSynthView(reroll = false) {
           <div class="cl-preview-scaler" style="width:${frag.w}px; height:${frag.h}px; transform:scale(${scale.toFixed(4)});">${frag.html}</div>
         </div>
         <div class="cl-atlas-meta">
-          <span class="cl-atlas-title" title="${escapeHtml(arch.name)}">${escapeHtml(pName)} · ${escapeHtml(plName)}</span>
-          <span class="cl-atlas-tag master">${escapeHtml(frName)}</span>
+          <span class="cl-atlas-title" title="${escapeHtml(arch.name)}">${escapeHtml(pName)} · ${escapeHtml(suName)}</span>
+          <span class="cl-atlas-tag sig">${escapeHtml(liName)}</span>
         </div>
-        <div style="font-size:10.5px; color:var(--muted); width:100%; display:flex; justify-content:space-between;">
-          <span>${escapeHtml(orName)}</span>
-          <span class="mono">${escapeHtml(g.archetypeId)}</span>
-        </div>
+        <div class="cl-director-note" title="${escapeHtml(note)}">${escapeHtml(note)}</div>
         <div class="cl-atlas-actions">
-          <button class="cl-mini-btn cl-mini-sky" data-sy-branch="${idx}" title="锁定此图的切分与装帧，再衍生 12 个变体">衍生12变体</button>
+          <button class="cl-mini-btn cl-mini-sky" data-sy-branch="${idx}" title="锁定此图的切分与去框形态，再衍生 12 个变体">衍生12变体</button>
           <button class="cl-mini-btn" data-sy-duel="${idx}" title="送入盲选进化页设为左图继续刷">设为左图</button>
-          <button class="cl-mini-btn" data-sy-hybrid="${idx}" title="送入杂交台进行乐高基因杂交">→ 杂交A</button>
-          <button class="cl-mini-btn" data-sy-fav="${idx}" title="收藏此无限合成版式">★ 收藏</button>
+          <button class="cl-mini-btn" data-sy-hybrid="${idx}" title="送入杂交台进行 8 维乐高基因杂交">→ 杂交A</button>
+          <button class="cl-mini-btn" data-sy-fav="${idx}" title="收藏此导演合成版式">★ 收藏</button>
         </div>
       </article>`;
     })
@@ -1218,13 +1235,15 @@ function renderSynthView(reroll = false) {
       state.synthLocked = {
         partition: sp.partition,
         placement: '',
-        frame: sp.frame,
+        surface: sp.surface,
+        lighting: '',
+        frame: '',
         rhythm: '',
         scale: '',
         ornament: '',
       };
-      renderSynthView(true);
-      showToast(`已锁「${SYNTH_PARTITIONS[sp.indices[0]].name} + ${SYNTH_FRAMES[sp.indices[2]].name}」衍生 12 个新变体！`);
+      renderSynthView(true, state.synthDirectorMode);
+      showToast(`已锁「${SYNTH_PARTITIONS[sp.indices[0]].name} + ${SYNTH_SURFACES[sp.indices[7]].name}」衍生 12 个新变体！`);
     };
   });
   gridEl.querySelectorAll('[data-sy-duel]').forEach((btn) => {
@@ -1237,7 +1256,7 @@ function renderSynthView(reroll = false) {
       const rightG = createGenome({
         ...g,
         seed: Math.floor(Math.random() * 0xffffffff),
-        archetypeId: randomSynthArchetypeId(Math.random),
+        archetypeId: sampleDirectorCutSynthId(Math.random),
       });
       state.duel = {
         left: g,
@@ -1248,7 +1267,7 @@ function renderSynthView(reroll = false) {
       };
       state.duelShownAt = performance.now();
       switchView('duel');
-      showToast('已将该合成版式送入盲选进化左图！');
+      showToast('已将该导演合成版式送入盲选进化左图！');
     };
   });
   gridEl.querySelectorAll('[data-sy-hybrid]').forEach((btn) => {
@@ -1257,13 +1276,13 @@ function renderSynthView(reroll = false) {
       if (!g) return;
       state.hybridA = g;
       switchView('hybrid');
-      showToast('已设为杂交台母本 A（支持 6 维乐高基因杂交！）');
+      showToast('已设为杂交台母本 A（支持 8 维导演基因杂交！）');
     };
   });
   gridEl.querySelectorAll('[data-sy-fav]').forEach((btn) => {
     btn.onclick = () => {
       const g = state.synthBatch[Number(btn.dataset.syFav)];
-      if (g) addFavorite(g, '已收藏此无限合成排版并登记多峰原型');
+      if (g) addFavorite(g, '已收藏此导演合成排版并登记多峰原型');
     };
   });
 }
@@ -1651,19 +1670,27 @@ function wireEvents() {
   if ($('btn-open-atlas-quick')) $('btn-open-atlas-quick').onclick = () => switchView('atlas');
   if ($('btn-open-synth-quick')) $('btn-open-synth-quick').onclick = () => switchView('synth');
 
-  // v3.0 Duel Infinite Synthesizer Source Switch & Synthesizer Bench Events
+  // v3.0/v3.1 Duel Infinite Synthesizer & Director's Cut Events
   document.querySelectorAll('#duel-synth-pills .cl-pill-btn').forEach((btn) => {
     btn.onclick = () => {
       const rate = Number(btn.dataset.synthRate);
+      const isDir = btn.dataset.director === '1';
       activeProfile().constraints.synthRate = rate;
+      activeProfile().constraints.directorCut = isDir;
       persistActiveProfile();
       syncDuelSynthPills();
       nextDuel();
-      const label = rate === 0 ? '仅 87 套手作经典' : rate >= 1 ? '纯无限合成模式 ∞' : '混合模式（87 经典 + 无限合成 ∞）';
+      const label = rate === 0 ? '仅 87 套手作经典' : isDir && rate >= 1 ? '导演特调无限模式 ∞（无框呼吸+电影光影）' : rate >= 1 ? '纯无限合成模式 ∞' : '混合无限模式（87经典+导演直觉）';
       showToast(`盲选库已切换：${label}`);
     };
   });
-  if ($('btn-synth-roll')) $('btn-synth-roll').onclick = () => renderSynthView(true);
+  if ($('btn-synth-director')) {
+    $('btn-synth-director').onclick = () => {
+      renderSynthView(true, true);
+      showToast('已按导演直觉（无框呼吸 · 破框张力 · 电影光影）生成 12 套新灵感！');
+    };
+  }
+  if ($('btn-synth-roll')) $('btn-synth-roll').onclick = () => renderSynthView(true, false);
   if ($('btn-synth-pal-mode')) {
     $('btn-synth-pal-mode').onclick = () => {
       state.synthUseCurrentPal = !state.synthUseCurrentPal;
@@ -1672,17 +1699,17 @@ function wireEvents() {
   }
   if ($('btn-synth-unlock-all')) {
     $('btn-synth-unlock-all').onclick = () => {
-      state.synthLocked = { partition: '', placement: '', frame: '', rhythm: '', scale: '', ornament: '' };
-      renderSynthView(true);
-      showToast('已清空 6 维乐高锁定，全维度自由合成！');
+      state.synthLocked = { partition: '', placement: '', surface: '', lighting: '', frame: '', rhythm: '', scale: '', ornament: '' };
+      renderSynthView(true, state.synthDirectorMode);
+      showToast('已清空 8 维锁定，全维度自由合成！');
     };
   }
-  for (const ax of ['partition', 'placement', 'frame', 'rhythm', 'scale', 'ornament']) {
+  for (const ax of ['partition', 'placement', 'surface', 'lighting', 'frame', 'rhythm', 'scale', 'ornament']) {
     const sel = $(`synth-${ax}`);
     if (sel) {
       sel.onchange = (e) => {
         state.synthLocked[ax] = e.target.value || '';
-        renderSynthView(true);
+        renderSynthView(true, state.synthDirectorMode);
       };
     }
     const pill = document.querySelector(`[data-synth-lock="${ax}"]`);
@@ -1695,7 +1722,7 @@ function wireEvents() {
           const sp = first ? decodeSynthSpec(first.archetypeId) : null;
           state.synthLocked[ax] = sp ? sp[ax] : '';
         }
-        renderSynthView(true);
+        renderSynthView(true, state.synthDirectorMode);
       };
     }
   }
@@ -2210,7 +2237,7 @@ async function bootstrap() {
         const health = await res.json();
         state.serverMode = true;
         state.fontSources = health.fonts || [];
-        $('mode-badge').textContent = `本地服务 v1.0 · 87+∞ 排版`;
+        $('mode-badge').textContent = `本地服务 v1.1 · 导演直觉∞`;
 
         if (state.fontSources.length) {
           const st = document.createElement('style');
@@ -2252,7 +2279,7 @@ async function bootstrap() {
       state.serverMode = false;
     }
   } else {
-    $('mode-badge').textContent = `离线单文件 v1.0 · 87+∞ 排版`;
+    $('mode-badge').textContent = `离线单文件 v1.1 · 导演直觉∞`;
   }
 
   activeProfile();
