@@ -583,3 +583,116 @@ html[data-theme="light"] .cl-stage-pill { color: #141414; background: #98F5FF; b
   .cl-hybrid-grid, .cl-export-grid { grid-template-columns: 1fr; }
   .cl-duel-stage { flex-direction: column; }
 }
+
+/* v1.2.1 Reset & Pre-Reset Snapshot Confirmation Modal */
+.cl-btn-danger-ghost {
+  border-color: rgba(255, 107, 107, 0.45);
+  color: #FF8585;
+}
+.cl-btn-danger-ghost:hover {
+  background: rgba(255, 107, 107, 0.14);
+  border-color: #FF6B6B;
+  color: #FFB3B3;
+}
+html[data-theme="light"] .cl-btn-danger-ghost {
+  color: #C92A2A;
+  border-color: rgba(201, 42, 42, 0.35);
+}
+html[data-theme="light"] .cl-btn-danger-ghost:hover {
+  background: rgba(201, 42, 42, 0.10);
+  color: #A51D1D;
+}
+.cl-btn-danger {
+  background: #E03131;
+  color: #FFFFFF;
+  border-color: #E03131;
+}
+.cl-btn-danger:hover {
+  background: #C92A2A;
+  border-color: #C92A2A;
+}
+.cl-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  background: rgba(10, 12, 18, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.cl-modal-backdrop.open {
+  display: flex;
+}
+.cl-modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 22px 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cl-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cl-modal-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+}
+.cl-modal-summary {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.cl-modal-summary strong {
+  color: var(--text);
+}
+.cl-modal-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cl-modal-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cl-modal-check input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+.cl-modal-check small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.cl-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}

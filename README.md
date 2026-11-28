@@ -3,7 +3,7 @@
 > **本地零 Token 消耗、零运行期第三方依赖、原创实现 + 开源可商用字体的视觉审美进化与导演直觉无限排版工作室**  
 > Local zero-token visual aesthetic evolution console & Director's Mind parametric layout studio — pick what you love across 87 handcrafted archetypes + an 8-axis Director's Mind infinite layout synthesizer (`4,608,000` structures × 36 discrete variant seeds, with 2–4 photo collage slots & joint OKLCH extraction), drop in custom brand fonts live, converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, YAML-frontmatter `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
 
-[![Version](https://img.shields.io/badge/Version-1.2.0-ff69b4.svg)](#)
+[![Version](https://img.shields.io/badge/Version-1.2.1-ff69b4.svg)](#)
 [![CI](https://github.com/zou172866/chooselove/actions/workflows/ci.yml/badge.svg)](https://github.com/zou172866/chooselove/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-green.svg)](https://nodejs.org/)
@@ -50,7 +50,7 @@
 
 ### 4. 统一贝叶斯进化大脑（`core/evolution.mjs`）
 - **统一 Plackett-Luce / 空选项似然 + 严格正定分块 Laplace MAP 重拟合**：支持二选一、`both`/`neither`、Davidson 平局、`2×2` 四图快刷与 1D 9 帧精修/跨界双轨滑块。
-- **多峰不坍缩 + 拓扑/单品稀疏残差**：支持 `arch:` / `topo:` / `synth-surf:` / `skin:` / `art:` / `pal:` / `font:` 7 类细粒度偏好记忆，同时具备双保险概念漂移检测与 `Z` 键无损撤销。
+- **多峰不坍缩 + 拓扑/单品稀疏残差**：支持 `arch:` / `topo:` / `synth-surf:` / `skin:` / `art:` / `pal:` / `font:` 7 类细粒度偏好记忆，同时具备双保险概念漂移检测、`Z` 键无损撤销，以及顶栏/盲选区一键「**重置重来 + 重置前自动另存历史快照档案**」（v1.2.1，支持保留或清空收藏，随时从顶部档案栏切回旧快照）。
 - **通道 A 17×12 岭回归自标定视觉分析器（16 维像素特征 + 偏置 → 12 维潜空间，`core/inspiration_analyzer.mjs`）**：扫描本地参考图自动生成品味先验。
 
 ---

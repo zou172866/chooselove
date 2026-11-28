@@ -1961,6 +1961,8 @@ function wireEvents() {
     state.quad = null;
     state.sliderSeg = null;
     saveLocal();
+    updateHeaderMetrics();
+    syncFontControls();
     switchView(state.activeView);
     if (state.xrayOpen) renderXray();
     showToast(`已切换档案：${activeProfile().name}`);
@@ -2303,17 +2305,116 @@ function wireEvents() {
     copyText(exportDesignTokensCss(g, prof.name), '已复制 CSS Design Tokens！');
   };
 
-  // Geek X-Ray Controls
-  $('btn-reset-weights').onclick = () => {
+  // Reset & Pre-Reset Snapshot Modal (Topbar / Duel / Export / X-Ray unified entry)
+  const countProfileLocks = (prof) => {
+    const c = prof?.constraints || {};
+    let n = 0;
+    for (const k of ['lockedArchetype', 'lockedTopology', 'lockedFamily', 'lockedSkin', 'lockedArt', 'lockedFont', 'lockedCollection', 'lockedPalette']) {
+      if (c[k]) n++;
+    }
+    for (const k of ['blockedArchetypes', 'blockedFamilies', 'blockedSkins', 'blockedArts']) {
+      if (Array.isArray(c[k])) n += c[k].length;
+    }
+    return n;
+  };
+
+  const openResetModal = () => {
+    const modal = $('reset-modal');
+    if (!modal) return;
     const prof = activeProfile();
-    const fresh = createTasteProfile({ id: prof.id, name: prof.name, favorites: prof.favorites });
+    const rounds = prof.rounds || 0;
+    const favCount = (prof.favorites || []).length;
+    const lockCount = countProfileLocks(prof);
+    const hasProgress = rounds > 0 || favCount > 0;
+    const summaryEl = $('reset-modal-summary');
+    if (summaryEl) {
+      summaryEl.innerHTML =
+        `当前档案：<strong>${escapeHtml(prof.name || '默认品味档案')}</strong><br/>` +
+        `已完成盲选 <strong>${rounds} 轮</strong> · 精选收藏 <strong>${favCount} 个</strong> · 锁定/拉黑 <strong>${lockCount} 项</strong>`;
+    }
+    if ($('reset-opt-snapshot')) $('reset-opt-snapshot').checked = hasProgress;
+    if ($('reset-opt-clear-favs')) $('reset-opt-clear-favs').checked = false;
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+  };
+
+  const closeResetModal = () => {
+    const modal = $('reset-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+  };
+
+  const executeProfileReset = () => {
+    const prof = activeProfile();
+    const saveSnapshot = Boolean($('reset-opt-snapshot')?.checked);
+    const clearFavs = Boolean($('reset-opt-clear-favs')?.checked);
+    const prevRounds = prof.rounds || 0;
+    const prevFavs = prof.favorites || [];
+    let savedSnapName = '';
+
+    if (saveSnapshot && (prevRounds > 0 || prevFavs.length > 0)) {
+      const now = new Date();
+      const pad2 = (v) => String(v).padStart(2, '0');
+      const stamp = `${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+      const baseName = String(prof.name || '品味档案').replace(/\s*·\s*快照\(.*\)$/, '').trim() || '品味档案';
+      const cloned = JSON.parse(JSON.stringify(prof));
+      cloned.id = `snap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+      cloned.name = `${baseName} · 快照(${prevRounds}轮 ${stamp})`;
+      const snapProf = createTasteProfile(cloned);
+      state.profiles.push(snapProf);
+      syncProfileToServer(snapProf);
+      savedSnapName = snapProf.name;
+    }
+
+    const keptFavs = clearFavs ? [] : JSON.parse(JSON.stringify(prevFavs));
+    const fresh = createTasteProfile({ id: prof.id, name: prof.name, favorites: keptFavs });
     Object.assign(prof, fresh);
+
+    state.duel = null;
+    state.quad = null;
+    state.sliderSeg = null;
     persistActiveProfile();
     refreshProfileDropdown();
+    syncFontControls();
+    syncDuelSynthPills();
+    closeResetModal();
     nextDuel();
-    renderXray();
-    showToast('已重置当前档案权重与观测历史');
+    if (state.activeView !== 'duel') refreshActiveView();
+    if (state.xrayOpen) renderXray();
+
+    showToast(
+      savedSnapName
+        ? `已重置「${prof.name}」为第 0 轮，旧偏好已存为「${savedSnapName}」（顶栏可随时切回）`
+        : `已重置「${prof.name}」为第 0 轮${clearFavs ? '（已清空收藏夹）' : '（已保留收藏夹）'}`,
+      3600
+    );
   };
+
+  if ($('btn-top-reset')) $('btn-top-reset').onclick = openResetModal;
+  if ($('btn-duel-reset')) $('btn-duel-reset').onclick = openResetModal;
+  if ($('btn-export-reset')) $('btn-export-reset').onclick = openResetModal;
+  if ($('btn-reset-weights')) $('btn-reset-weights').onclick = openResetModal;
+  if ($('btn-reset-close')) $('btn-reset-close').onclick = closeResetModal;
+  if ($('btn-reset-cancel')) $('btn-reset-cancel').onclick = closeResetModal;
+  if ($('btn-reset-confirm')) $('btn-reset-confirm').onclick = executeProfileReset;
+  if ($('reset-modal')) {
+    $('reset-modal').onclick = (e) => {
+      if (e.target === $('reset-modal')) closeResetModal();
+    };
+  }
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!$('reset-modal')?.classList.contains('open')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeResetModal();
+      }
+      e.stopImmediatePropagation();
+    },
+    true
+  );
 
   $('input-explore').oninput = (e) => {
     const prof = activeProfile();

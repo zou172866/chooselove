@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>ChooseLove v1.1 · 导演直觉无限合成器 & 纯粹审美万能画布</title>
+  <title>ChooseLove v1.2 · 导演直觉无限合成器 & 纯粹审美万能画布</title>
   <link rel="stylesheet" href="/ui/styles.css"/>
 </head>
 <body>
@@ -35,6 +35,7 @@
         <select id="profile-select" class="cl-select" title="切换独立品味档案"></select>
         <span id="round-pill" class="cl-chip">第 0 轮</span>
         <span id="guess-badge" class="cl-chip cl-chip-lime" title="诚实滚动留出预测命中率（决策前预测 vs 实际选择）">猜中 --/10</span>
+        <button id="btn-top-reset" class="cl-btn cl-btn-ghost cl-btn-danger-ghost" title="重置当前档案从第 0 轮重新盲选（重置前可自动另存历史快照）">↺ 重置重来</button>
         <button id="btn-xray" class="cl-btn cl-btn-ghost" title="开关极客透视侧栏">极客透视</button>
         <button id="btn-theme" class="cl-btn cl-btn-ghost" title="切换深浅工作台">浅/暗</button>
       </div>
@@ -204,6 +205,7 @@
             <button id="btn-pick-neither" class="cl-btn cl-btn-soft">↓ 都无感</button>
             <button id="btn-pick-right" class="cl-btn cl-btn-primary">选右图 (B) →</button>
             <button id="btn-undo" class="cl-btn cl-btn-ghost" title="精确撤销上一轮 (Z / Ctrl+Z)">Z 撤销</button>
+            <button id="btn-duel-reset" class="cl-btn cl-btn-ghost cl-btn-danger-ghost" title="不想继续之前的选择？点此重置重来（可先另存快照）">↺ 重置重来</button>
           </div>
 
           <!-- Quick Local-Lock & Single-Gene Mutation Hotkey Strip (Q / W / E / Space) -->
@@ -422,6 +424,7 @@
               <div class="cl-insp-row" style="margin-top:10px;">
                 <input id="input-new-profile" type="text" class="cl-input" placeholder="新建档案名称（如：极简商业 / 硬核科技）"/>
                 <button id="btn-create-profile" class="cl-btn cl-btn-primary">新建档案</button>
+                <button id="btn-export-reset" class="cl-btn cl-btn-ghost cl-btn-danger-ghost">重置当前</button>
                 <button id="btn-delete-profile" class="cl-btn cl-btn-ghost">删除当前</button>
               </div>
 
@@ -523,6 +526,37 @@
           </div>
         </div>
       </aside>
+    </div>
+
+    <!-- v1.2.1 Reset & Pre-Reset Snapshot Confirmation Modal -->
+    <div id="reset-modal" class="cl-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title" aria-hidden="true">
+      <div class="cl-modal-card">
+        <div class="cl-modal-head">
+          <h3 id="reset-modal-title">↺ 重置当前品味档案</h3>
+          <button id="btn-reset-close" class="cl-mini-btn" title="关闭 (Esc)">✕</button>
+        </div>
+        <div id="reset-modal-summary" class="cl-modal-summary"></div>
+        <div class="cl-modal-options">
+          <label class="cl-modal-check">
+            <input id="reset-opt-snapshot" type="checkbox" checked/>
+            <span>
+              <strong>重置前另存为历史快照档案（推荐）</strong>
+              <small>将当前轮数、权重与收藏保存为独立版本快照，日后可在顶栏下拉框随时切回</small>
+            </span>
+          </label>
+          <label class="cl-modal-check">
+            <input id="reset-opt-clear-favs" type="checkbox"/>
+            <span>
+              <strong>同时清空收藏夹</strong>
+              <small>默认不勾选，仅清空盲选轮数、权重与所有锁定/拉黑限制</small>
+            </span>
+          </label>
+        </div>
+        <div class="cl-modal-actions">
+          <button id="btn-reset-cancel" class="cl-btn cl-btn-ghost">取消</button>
+          <button id="btn-reset-confirm" class="cl-btn cl-btn-danger">确认重置重来</button>
+        </div>
+      </div>
     </div>
 
     <div id="toast" class="cl-toast" role="status" aria-live="polite"></div>
