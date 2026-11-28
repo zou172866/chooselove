@@ -1,0 +1,17 @@
+# Dependencies & local caches
+node_modules/
+*.log
+.env
+.env.*
+
+# Local third-party reference snippets & raw datasets (never publish in ChooseLove repo)
+_ref_snippets/
+data/raw_sources/
+
+# User personal local taste profiles, internal handoff notes & temporary renders
+data/profiles/*.json
+out/
+AI_REVIEW_BRIEF.md
+项目交接*.md
+.DS_Store
+Thumbs.db

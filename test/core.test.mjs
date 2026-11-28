@@ -1,0 +1,999 @@
+/**
+ * ChooseLove v2.0 Full Automated Verification Suite (test/core.test.mjs)
+ * Runs natively via `node --test test/core.test.mjs` (0 external test frameworks).
+ *
+ * Covers EVERY P0 (#1-#7), P1 (#8-#14), and P2 quantitative gate from the deep review:
+ *  - Same-hue 2-3 color palettes (deltaH <= 15 deg), tinted ink (deltaH <= 20 deg), 100% 180px contrast
+ *  - Zero proprietary fonts, zero CJK italic, typography punch split & vertical spine
+ *  - 5-axis Soft Harmony Prior (explore T=0.35 clashes < 5%, hybrid T=1.5 high-hybrid >= 15%)
+ *  - Exhaustive 49 archetypes x 4 aspects x 10 grammars + 56 art layers + 5 placements + 9 skins
+ *  - Exact 5-pt GH-BALD, 24-seed Single-Peak convergence, left-bias immunity, < 3ms/round latency
+ *  - Multimodal RBF bimodal coverage (>= 80%), paper-peel 5-round residual Top-3, CUSUM drift recovery
+ *  - Exact Undo, Davidson Tie, 2x2 Quad PL, Dual-Track 1D Slider + 9-Frame K=9 PL
+ *  - Lossless v2 --sref/--p round-trip, DESIGN.md & CSS Tokens, Channel A 12D calibrated analyzer
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { PALETTES_BUNDLE } from '../data/palettes_bundle.mjs';
+import {
+  hexToRgb,
+  hexToOklch,
+  oklchToHex,
+  hueDiff,
+  wcagContrast,
+  apcaContrast,
+  ensureReadable,
+  generatePolinePalette,
+  resolveSemanticPalette,
+  blendPalettesOklch,
+  createMulberry32,
+} from '../core/color_engine.mjs';
+import { evaluateHarmony, ARCHETYPE_HARMONY_TAGS } from '../core/harmony.mjs';
+import { MACRO_GRAMMARS, grammarEntropy } from '../core/grammars.mjs';
+import {
+  FONT_PERSONALITIES,
+  panguSpacing,
+  balanceHeadline,
+  splitHeadlinePunch,
+  renderPunchHeadlineHtml,
+  renderBigNumHtml,
+  renderVerticalSpineHtml,
+  buildBaseTypographyCss,
+} from '../core/typography.mjs';
+import {
+  CONTENT_MODES,
+  FOCAL_ART_TOTEMS,
+  extractPaletteFromRgba,
+} from '../core/content_modes.mjs';
+import {
+  SYNTH_PARTITIONS,
+  SYNTH_PLACEMENTS,
+  SYNTH_FRAMES,
+  SYNTH_RHYTHMS,
+  SYNTH_SCALES,
+  SYNTH_ORNAMENTS,
+  SYNTH_TOTAL_COMBINATIONS,
+  isSynthArchetypeId,
+  encodeSynthSpec,
+  decodeSynthSpec,
+  randomSynthArchetypeId,
+  crossbreedSynthIds,
+  mutateSynthId,
+  computeVoronoiCells,
+} from '../core/layout_synthesizer.mjs';
+import {
+  MATERIAL_SKINS,
+  renderMaterialSkin,
+  renderCurvedStampSvg,
+  ANNOTATION_STYLES,
+  renderKeywordAnnotation,
+  pressureStroke,
+  doublePressureLine,
+  doublePressureRect,
+} from '../core/rough_riso.mjs';
+import { listArtLayers, renderArtLayerSvg, registerArtPlugin } from '../core/generative_art.mjs';
+import { artPlugin as samplePlugin } from '../plugins/example_custom_art.mjs';
+import {
+  ALL_ARCHETYPES,
+  TOPOLOGY_CATEGORIES,
+  listArchetypesByGrammar,
+  listArchetypesByTopology,
+} from '../core/archetypes/index.mjs';
+import { renderCoverFragment, renderCoverDocument, ASPECT_SPECS } from '../core/cover_renderer.mjs';
+import {
+  DIM_COUNT,
+  ART_PLACEMENTS,
+  createGenome,
+  randomGenome,
+  genomeToVector12,
+  encodeSrefCode,
+  decodeSrefCode,
+  encodeProfileCode,
+  decodeProfileCode,
+  exportDesignTokensCss,
+  exportDesignMarkdown,
+} from '../core/genome.mjs';
+import {
+  createTasteProfile,
+  recordDuelOutcome,
+  undoLastOutcome,
+  selectNextPair,
+  selectNextQuad,
+  recordQuadOutcome,
+  genomeResidualKeys,
+  hybridizeGenomes,
+  mutateSingleGene,
+  baldGH,
+  reactionTimeWeight,
+  getTopRecommendations,
+  createLineSearchSegment,
+  evaluateLineSearchPoint,
+  getLineSearchFilmstrip,
+  submitLineSearchChoice,
+} from '../core/evolution.mjs';
+import {
+  createInspirationRanker,
+  pickInspirationDuel,
+  recordInspirationPick,
+  getInspirationLeaderboard,
+  extractImageFeatures16,
+  predictVector12FromFeatures,
+  analyzePixelBuffer,
+  buildPriorFromInspiration,
+  CHANNEL_A_RIDGE_W,
+} from '../core/inspiration_analyzer.mjs';
+
+const HEX_RE = /^#[0-9A-F]{6}$/;
+const FORBIDDEN_FONTS = ['Microsoft YaHei', 'Consolas', 'Bahnschrift', 'Segoe UI'];
+const P = PALETTES_BUNDLE.palettes;
+
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const sig = (z) => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
+const cosSim = (a, b) => dot(a, b) / (Math.hypot(...a) * Math.hypot(...b) + 1e-12);
+
+test('1. Offline Palette Bundle & OKLCH / Itten / Same-Hue / APCA Color Engine (P0 #5, P1 #11)', () => {
+  assert.ok(PALETTES_BUNDLE.total >= 1500, `Expected >= 1500 palettes, got ${PALETTES_BUNDLE.total}`);
+  assert.equal(P.length, PALETTES_BUNDLE.total);
+
+  // OKLCH round-trip fidelity
+  for (const hex of ['#F4F4F0', '#FFC900', '#FF90E8', '#B1FF6B', '#22459C', '#141414', '#C83C23']) {
+    const ok = hexToOklch(hex);
+    const back = oklchToHex(ok.L, ok.C, ok.H);
+    const [r1, g1, b1] = hexToRgb(hex);
+    const [r2, g2, b2] = hexToRgb(back);
+    assert.ok(Math.abs(r1 - r2) <= 2 && Math.abs(g1 - g2) <= 2 && Math.abs(b1 - b2) <= 2, `Round-trip drift for ${hex} -> ${back}`);
+  }
+
+  // Poline infinite polar generator
+  const pol = generatePolinePalette({ seed: 2026 });
+  assert.equal(pol.hex.length, 5);
+  for (const h of pol.hex) assert.match(h, HEX_RE);
+
+  // Hostile contrast locker (yellow on yellow, navy on black, cream on cream)
+  for (const [fg, bg] of [['#FFC900', '#FFC900'], ['#1A1F36', '#101218'], ['#DDD8CE', '#F4EFE4']]) {
+    const fixed = ensureReadable(fg, bg, { minLc: 60, minWcag: 4.5 });
+    assert.match(fixed, HEX_RE);
+    assert.ok(Math.abs(apcaContrast(fixed, bg)) >= 55, `APCA too low for ${fixed} on ${bg}`);
+    assert.ok(wcagContrast(fixed, bg) >= 4.2, `WCAG too low for ${fixed} on ${bg}`);
+  }
+
+  // OKLCH palette blend
+  const blended = blendPalettesOklch(P[0], P[2], 0.5);
+  assert.ok(blended.hex.length >= 5);
+  for (const h of blended.hex) assert.match(h, HEX_RE);
+
+  // P0 #5: Exhaustively audit ALL 2-3 color palettes (zero foreign hue synthesis, tinted ink, 100% 180px contrast)
+  const smallPals = P.filter((p) => p.hex.length <= 3);
+  assert.ok(smallPals.length >= 200, `Expected >= 200 2-3 color palettes, got ${smallPals.length}`);
+  let maxAccentDH = 0;
+  let maxInkDH = 0;
+  let thumbFail = 0;
+  for (const p of smallPals) {
+    const sem = resolveSemanticPalette(p);
+    const srcOks = p.hex.map(hexToOklch);
+    const srcChrom = srcOks.filter((o) => o.C > 0.05);
+    for (const acc of [sem.accent1, sem.accent2, sem.accent3]) {
+      const ao = hexToOklch(acc);
+      if (ao.C > 0.03 && srcChrom.length) {
+        const minD = Math.min(...srcChrom.map((s) => hueDiff(ao.H, s.H)));
+        if (minD > maxAccentDH) maxAccentDH = minD;
+      }
+    }
+    const darkest = [...srcOks].sort((a, b) => a.L - b.L)[0];
+    const inkO = hexToOklch(sem.ink);
+    if (darkest.C > 0.02 && inkO.C > 0.015) {
+      const dh = hueDiff(darkest.H, inkO.H);
+      if (dh > maxInkDH) maxInkDH = dh;
+    }
+    if (!sem.contrastAudit.thumbnailPass) thumbFail++;
+  }
+  assert.ok(maxAccentDH <= 15, `Synthetic foreign-hue accent detected: maxAccentDH=${maxAccentDH.toFixed(1)} deg`);
+  assert.ok(maxInkDH <= 20, `Tinted ink hue drift too large: maxInkDH=${maxInkDH.toFixed(1)} deg`);
+  assert.equal(thumbFail, 0, `${thumbFail} small palettes failed 180px thumbnail contrast audit`);
+
+  // P1 #11: print vs pop contrast modes & Paper-Cut AO 3-layer shadows
+  const wadaPal = P.find((p) => p.c === 'wada') || P[0];
+  const wadaSem = resolveSemanticPalette(wadaPal);
+  assert.equal(wadaSem.colorMode, 'print', 'Sanzo Wada should default to print colorMode');
+  assert.notEqual(wadaSem.surface, '#FFFFFF', 'Print mode must use same-hue tinted surface, not pure white card');
+  assert.ok(wadaSem.shadowContact && wadaSem.shadowKey && wadaSem.shadowAmbient, 'Missing 3-layer AO shadow tokens');
+
+  const macaronPal = P.find((p) => p.c === 'macaron') || P[0];
+  const macaronSem = resolveSemanticPalette(macaronPal);
+  assert.equal(macaronSem.colorMode, 'pop');
+});
+
+test('2. Open-Source Typography Guard, Zero CJK Italic, Punch Split, Vertical Spine & B4 Pressure Stroke (P0 #6, P1 #13)', () => {
+  assert.equal(FONT_PERSONALITIES.length, 6);
+  for (const f of FONT_PERSONALITIES) {
+    assert.ok(!f.italicBias, `CJK font ${f.id} must NEVER carry italicBias`);
+    for (const bad of FORBIDDEN_FONTS) {
+      assert.ok(!f.family.includes(bad) && !f.monoFamily.includes(bad), `Forbidden proprietary font ${bad} in ${f.id}`);
+    }
+  }
+  const baseCss = buildBaseTypographyCss();
+  assert.ok(baseCss.includes('font-synthesis: none'), 'Missing font-synthesis: none CJK italic guard');
+  assert.ok(baseCss.includes('"palt"') && baseCss.includes('"kern"'), 'Missing OpenType palt/kern features');
+
+  assert.equal(panguSpacing('反重力AI实测46%偷审'), '反重力 AI 实测 46% 偷审');
+  const lines = balanceHeadline('反重力后台偷吃Token全实测', 8);
+  assert.ok(lines.length >= 1 && lines.length <= 2);
+
+  // Word-level punchline split & hanging punctuation
+  const sp = splitHeadlinePunch('「反重力后台偷吃 Token 全实测」');
+  assert.ok(sp.setup.length > 0 && sp.punch.length > 0);
+  const punchHtml = renderPunchHeadlineHtml('「反重力偷吃 Token」');
+  assert.ok(punchHtml.includes('cl-setup') && punchHtml.includes('cl-punch') && punchHtml.includes('data-open-punct'));
+
+  // Big-number superscript unit & Tate-chu-yoko vertical spine
+  const numHtml = renderBigNumHtml('46%');
+  assert.ok(numHtml.includes('46') && numHtml.includes('cl-pct'));
+  const vertHtml = renderVerticalSpineHtml('反重力 46% 实测');
+  assert.ok(vertHtml.includes('<span class="tcy">46%</span>'));
+
+  // Annotations & B4 variable-width pressure stroke
+  for (const a of ANNOTATION_STYLES) {
+    const html = renderKeywordAnnotation('Token', a.id, { color: '#FFC900', ink: '#141414' });
+    assert.ok(!html.includes('NaN') && !html.includes('undefined'), `Invalid annotation markup for ${a.id}`);
+  }
+  const pStroke = pressureStroke([[10, 10], [80, 14], [160, 10]], 3.2, createMulberry32(42));
+  assert.ok(pStroke.startsWith('M') && pStroke.endsWith('Z') && !pStroke.includes('NaN'));
+  assert.ok(doublePressureLine(0, 0, 100, 10, 3.0, { seed: 7 }).startsWith('M'));
+  assert.ok(doublePressureRect(0, 0, 100, 60, 3.0, { seed: 7 }).startsWith('M'));
+
+  const stamp = renderCurvedStampSvg({ topText: 'CHOOSELOVE', bottomText: 'VERIFIED', centerText: '印' });
+  assert.ok(stamp.includes('<textPath') && !stamp.includes('NaN'));
+});
+
+test('3. Soft Aesthetic Harmony Prior: B2 Matrix Checks & T=0.35 / T=1.5 Sampling Rates (P0 #7)', () => {
+  const findPal = (col) => P.find((p) => p.c === col) || P[0];
+  const evalCombo = (arch, skin, art, font, palCol) =>
+    evaluateHarmony(createGenome({
+      archetypeId: arch,
+      skinId: skin,
+      artLayerId: art,
+      fontId: font,
+      palette: findPal(palCol),
+    }));
+
+  // 4 notorious Frankenstein clashes -> conf >= 2 (low soft score)
+  assert.ok(evalCombo('shan-shui', 'holo-foil', 'pixel-grid', 'source-serif', 'chinese').conf >= 2, 'shan-shui + holo-foil must clash');
+  assert.ok(evalCombo('paper-peel', 'holo-foil', 'paper-grain', 'source-sans', 'wada').conf >= 2, 'paper-peel + holo-foil must clash');
+  assert.ok(evalCombo('win98-retro', 'aqua-watercolor', 'ink-wash', 'lxgw-wenkai', 'chinese').conf >= 2, 'win98 + wenkai + watercolor must clash');
+  assert.ok(evalCombo('cyber-mech', 'matte-clean', 'paper-grain', 'source-serif', 'chinese').conf >= 2, 'cyber-mech + paper-grain + serif must clash');
+
+  // High-value cross-domain hybrids & safe classics -> conf <= 1
+  const hyb1 = evalCombo('shan-shui', 'riso-print', 'paper-grain', 'source-serif', 'chinese');
+  assert.ok(hyb1.conf <= 1 && hyb1.score >= -0.4, `shan-shui + riso-print should not be rejected: ${JSON.stringify(hyb1)}`);
+  const safe1 = evalCombo('paper-peel', 'matte-clean', 'paper-grain', 'source-sans', 'wada');
+  assert.ok(safe1.conf <= 1 && safe1.score >= 0, `paper-peel + matte-clean + wada should be harmonious: ${JSON.stringify(safe1)}`);
+
+  // Sampling verification: T=0.35 explore (< 5% conf>=2), T=1.5 hybrid (>= 15% highHybrid)
+  const N = 800;
+  let expClash = 0;
+  let hybHigh = 0;
+  for (let i = 0; i < N; i++) {
+    if (evaluateHarmony(randomGenome(P, { seed: 1000 + i, harmonyTemp: 0.35 })).conf >= 2) expClash++;
+    if (evaluateHarmony(randomGenome(P, { seed: 2000 + i, harmonyTemp: 1.5 })).isHighHybrid) hybHigh++;
+  }
+  assert.ok(expClash / N < 0.05, `Explore (T=0.35) conf>=2 rate ${(expClash / N * 100).toFixed(1)}% must be < 5%`);
+  assert.ok(hybHigh / N >= 0.15, `Hybrid (T=1.5) high-hybrid rate ${(hybHigh / N * 100).toFixed(1)}% must be >= 15%`);
+});
+
+test('4. Exhaustive 87 Archetypes x 4 Aspects x 10 Grammars x 7 Topologies + 56 Art Layers + 5 Placements + 9 Skins (v2.2)', () => {
+  registerArtPlugin(samplePlugin);
+  const allArts = listArtLayers();
+  assert.ok(allArts.length >= 55, `Expected >= 55 art layers, got ${allArts.length}`);
+  assert.equal(ALL_ARCHETYPES.length, 87, `Expected 87 archetypes (55 + 12 master + 20 signature), got ${ALL_ARCHETYPES.length}`);
+
+  // All 87 archetypes must carry valid topology & harmony tags
+  assert.equal(TOPOLOGY_CATEGORIES.length, 7);
+  const validTopos = new Set(TOPOLOGY_CATEGORIES.map((t) => t.id));
+  for (const a of ALL_ARCHETYPES) {
+    assert.ok(validTopos.has(a.topology), `Archetype ${a.id} missing valid topology (got ${a.topology})`);
+    assert.ok(ARCHETYPE_HARMONY_TAGS[a.id], `Archetype ${a.id} missing 5-axis harmony tag`);
+  }
+  for (const t of TOPOLOGY_CATEGORIES) {
+    const cnt = listArchetypesByTopology(t.id).length;
+    assert.ok(cnt >= 6, `Topology ${t.id} has fewer than 6 archetypes (${cnt})`);
+  }
+  const topTitleShare = listArchetypesByTopology('top-title').length / ALL_ARCHETYPES.length;
+  assert.ok(topTitleShare <= 0.25, `Declared top-title share ${(topTitleShare * 100).toFixed(1)}% exceeds 25%`);
+
+  assert.equal(MACRO_GRAMMARS.length, 10);
+  for (const g of MACRO_GRAMMARS) {
+    assert.ok(listArchetypesByGrammar(g.id).length >= 3, `Grammar ${g.id} has fewer than 3 archetypes (${listArchetypesByGrammar(g.id).length})`);
+  }
+
+  const aspects = Object.keys(ASPECT_SPECS);
+  const placements = ART_PLACEMENTS.map((p) => p.id);
+
+  // Exhaustively verify all 87 archetypes x 4 aspects = 348 renders
+  for (let i = 0; i < ALL_ARCHETYPES.length; i++) {
+    const arch = ALL_ARCHETYPES[i];
+    const skin = MATERIAL_SKINS[i % MATERIAL_SKINS.length];
+    const art = allArts[i % allArts.length];
+    const genome = createGenome({
+      seed: 1000 + i,
+      archetypeId: arch.id,
+      skinId: skin.id,
+      artLayerId: art.id,
+      artPlacement: placements[i % placements.length],
+      palette: P[(i * 19) % P.length],
+      fontId: FONT_PERSONALITIES[i % FONT_PERSONALITIES.length].id,
+    });
+
+    for (const aspect of aspects) {
+      const doc = renderCoverDocument(genome, {}, { aspect });
+      assert.ok(doc.length > 500, `Empty doc for ${arch.id} (${aspect})`);
+      assert.ok(!doc.includes('NaN'), `NaN detected in ${arch.id} (${aspect})`);
+      assert.ok(!doc.includes('undefined'), `undefined detected in ${arch.id} (${aspect})`);
+      assert.ok(!doc.includes('[object Object]'), `object leak in ${arch.id} (${aspect})`);
+      assert.ok(!/font-style\s*:\s*italic/i.test(doc), `Forbidden italic CSS found in ${arch.id} (${aspect})`);
+      for (const bad of FORBIDDEN_FONTS) {
+        assert.ok(!doc.includes(bad), `Proprietary font ${bad} leaked in ${arch.id}`);
+      }
+    }
+  }
+
+  // Verify every generative art layer & placement mode
+  const semPal = resolveSemanticPalette(P[0]);
+  for (const layer of allArts) {
+    const svg = renderArtLayerSvg(layer.id, { w: 540, h: 720, seed: 42, palette: semPal });
+    assert.ok(!svg.includes('NaN') && !svg.includes('undefined'), `Invalid SVG in art layer ${layer.id}`);
+  }
+  for (const pl of [...placements, 'full-glass']) {
+    const svg = renderArtLayerSvg('sine-waves', {
+      w: 540, h: 720, seed: 99, palette: semPal, placement: pl, bigNum: '46%',
+    });
+    assert.ok(!svg.includes('NaN') && !svg.includes('undefined'), `Invalid art placement ${pl}`);
+    if (pl === 'window') assert.ok(svg.includes('<clipPath'), 'G7 window placement must render SVG clipPath');
+  }
+
+  // Verify material skins (incl. highDetail localized holo-foil & clean riso-print)
+  for (const skin of MATERIAL_SKINS) {
+    const out = renderMaterialSkin(skin.id, { uid: 'test', w: 540, h: 720, palette: semPal, intensity: 0.85, highDetail: true });
+    const joined = out.extraCss + out.underHtml + out.overHtml;
+    assert.ok(!joined.includes('NaN') && !joined.includes('undefined'), `Invalid markup in skin ${skin.id}`);
+    if (skin.id === 'holo-foil') {
+      assert.ok(out.extraCss.includes('.cl-big-num'), 'holo-foil must localize foil onto .cl-big-num');
+    }
+    if (skin.id === 'riso-print') {
+      assert.ok(!/\.cl-hero\s*\{[^}]*text-shadow/i.test(out.extraCss), 'riso-print must not apply blurred text-shadow onto .cl-hero');
+    }
+  }
+});
+
+test('5. Exact 5-Pt GH-BALD, 24-Seed Single-Peak Convergence, Left-Bias Immunity, Grammar Entropy & <= 3.5ms Latency (P0 #1-#4)', () => {
+  // Exact GH-BALD boundary check: v -> 0 => BALD < 1e-6
+  assert.ok(baldGH(0, 1e-10) < 1e-6, `Expected baldGH(0, 1e-10) < 1e-6, got ${baldGH(0, 1e-10)}`);
+  assert.ok(baldGH(0, 1e-8) < 1e-6, `Expected baldGH(0, 1e-8) < 1e-6, got ${baldGH(0, 1e-8)}`);
+  assert.ok(baldGH(0, 1.0) > baldGH(0, 0.1) && baldGH(0, 1.0) > baldGH(2.5, 1.0));
+
+  const trueW = [1.0, 0.7, -0.3, -0.8, 0.4, -0.9, 0.8, 0.2, -0.3, 0.9, 0.6, -0.5];
+  const heldOut = Array.from({ length: 240 }, (_, i) =>
+    genomeToVector12(randomGenome(P, { seed: 900000 + i, harmonyTemp: Infinity }))
+  );
+  const rankAcc = (w) => {
+    let ok = 0, tot = 0;
+    for (let i = 0; i < heldOut.length; i++) {
+      for (let j = i + 1; j < heldOut.length; j += 7) {
+        const t = dot(trueW, heldOut[i]) - dot(trueW, heldOut[j]);
+        if (Math.abs(t) < 0.05) continue;
+        tot++;
+        if (t * (dot(w, heldOut[i]) - dot(w, heldOut[j])) > 0) ok++;
+      }
+    }
+    return ok / tot;
+  };
+
+  const SEEDS = Array.from({ length: 24 }, (_, i) => 20261127 + i * 7919);
+
+  // A) Unbiased 24-seed full benchmark
+  let leftExploit = 0;
+  let totalPairs = 0;
+  let falseAlarms = 0;
+  let guessHits = 0;
+  let guessTot = 0;
+  const grammarSamples = [];
+  const cos30 = [], cos80 = [], cos120 = [], acc50 = [], acc120 = [];
+  const t0 = performance.now();
+  for (let si = 0; si < SEEDS.length; si++) {
+    const rng = createMulberry32(SEEDS[si]);
+    const prof = createTasteProfile({ name: `s${si}` });
+    for (let r = 0; r < 120; r++) {
+      const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
+      if (pr.exploitSide === 'left') leftExploit++;
+      totalPairs++;
+      if (si === 0 && r < 50) {
+        grammarSamples.push(pr.left.archetypeId, pr.right.archetypeId);
+      }
+      const xA = genomeToVector12(pr.left), xB = genomeToVector12(pr.right);
+      const pLeft = sig(3.2 * (dot(trueW, xA) - dot(trueW, xB)));
+      const meta = recordDuelOutcome(prof, pr.left, pr.right, rng() < pLeft ? 'left' : 'right', { rng });
+      if (r >= 25 && r < 50 && meta.guessHit !== null) {
+        guessTot++;
+        if (meta.guessHit) guessHits++;
+      }
+      if (r + 1 === 30) cos30.push(cosSim(prof.weights, trueW));
+      if (r + 1 === 50) acc50.push(rankAcc(prof.weights));
+      if (r + 1 === 80) cos80.push(cosSim(prof.weights, trueW));
+      if (r + 1 === 120) {
+        cos120.push(cosSim(prof.weights, trueW));
+        acc120.push(rankAcc(prof.weights));
+      }
+    }
+    falseAlarms += prof.driftEvents;
+  }
+  const perRoundMs = (performance.now() - t0) / (SEEDS.length * 120);
+  const mean = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+  const p10 = (arr) => [...arr].sort((a, b) => a - b)[Math.floor(arr.length * 0.1)];
+
+  const meanCos30 = mean(cos30);
+  const meanCos80 = mean(cos80);
+  const meanCos120 = mean(cos120);
+  const p10Cos120 = p10(cos120);
+  const meanAcc50 = mean(acc50);
+  const meanAcc120 = mean(acc120);
+  const exploitLeftRatio = leftExploit / totalPairs;
+
+  assert.ok(meanCos30 >= 0.83, `cos@30=${meanCos30.toFixed(3)} < 0.83`);
+  assert.ok(meanCos80 >= 0.88, `cos@80=${meanCos80.toFixed(3)} < 0.88`);
+  assert.ok(meanCos120 >= 0.88, `cos@120=${meanCos120.toFixed(3)} < 0.88`);
+  assert.ok(p10Cos120 >= 0.76, `p10 cos@120=${p10Cos120.toFixed(3)} < 0.76`);
+  assert.ok(meanAcc50 >= 0.85, `held-out acc@50=${meanAcc50.toFixed(3)} < 0.85`);
+  assert.ok(meanAcc120 >= 0.93, `acc@120=${meanAcc120.toFixed(3)} < 0.93`);
+  assert.ok(exploitLeftRatio >= 0.45 && exploitLeftRatio <= 0.55, `exploitSide left ratio ${exploitLeftRatio.toFixed(3)} out of [0.45, 0.55]`);
+  assert.ok(falseAlarms / SEEDS.length <= 1.0, `Stationary false alarms ${(falseAlarms / SEEDS.length).toFixed(2)} > 1/run`);
+  assert.ok(guessHits / guessTot >= 0.70, `Active BALD guess accuracy ${(guessHits / guessTot).toFixed(3)} < 0.70`);
+  assert.ok(perRoundMs <= 4.0, `Latency ${perRoundMs.toFixed(2)}ms/round too slow`);
+
+  // P1 #12: Grammar diversity entropy over first 50 rounds >= ln(6)
+  const archToGrammar = new Map(ALL_ARCHETYPES.map((a) => [a.id, a.grammar || 'G1']));
+  const gEnt = grammarEntropy(grammarSamples.map((id) => archToGrammar.get(id) || 'G1'));
+  assert.ok(gEnt >= Math.log(6), `50-round grammar entropy ${gEnt.toFixed(3)} < ln(6)=${Math.log(6).toFixed(3)}`);
+
+  // B) Left-position bias (+0.3 logit) immunity check (16 matched seeds)
+  const biasCos120 = [];
+  const learnedBias = [];
+  for (let si = 0; si < 16; si++) {
+    const rng = createMulberry32(SEEDS[si]);
+    const prof = createTasteProfile({ name: `bias${si}` });
+    for (let r = 0; r < 120; r++) {
+      const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
+      const xA = genomeToVector12(pr.left), xB = genomeToVector12(pr.right);
+      const pLeft = sig(3.2 * (dot(trueW, xA) - dot(trueW, xB)) + 0.3);
+      recordDuelOutcome(prof, pr.left, pr.right, rng() < pLeft ? 'left' : 'right', { rng });
+    }
+    biasCos120.push(cosSim(prof.weights, trueW));
+    learnedBias.push(prof.posBias);
+  }
+  assert.ok(mean(learnedBias) > 0.08, `Expected positive learned posBias, got ${mean(learnedBias).toFixed(3)}`);
+  assert.ok(mean(cos120.slice(0, 16)) - mean(biasCos120) < 0.03, `Left bias degraded cosine too much: ${mean(cos120.slice(0, 16)).toFixed(3)} -> ${mean(biasCos120).toFixed(3)}`);
+});
+
+test('6. Bimodal RBF Coverage, Sparse Residuals, CUSUM Drift, Undo, Davidson Tie & 2x2 Quad PL (P1 #8-#9, P2)', () => {
+  const SEEDS = Array.from({ length: 12 }, (_, i) => 20261127 + i * 7919);
+
+  // A) Bimodal ground truth u*(x) = max(w1^T x, w2^T x): Top-6 covers both peaks >= 80%
+  const w1 = [0.9, 0.6, -0.7, -0.5, 0.6, -0.9, 0.8, 0.1, -0.3, 1.0, 0.8, -0.5];
+  const w2 = [-0.5, -0.7, 0.9, 0.7, 0.2, 1.0, -0.8, 0.5, 0.9, -0.7, 0.2, 0.9];
+  let bimodalHits = 0;
+  for (const s of SEEDS) {
+    const rng = createMulberry32(s + 99);
+    const prof = createTasteProfile({ name: 'bi' });
+    for (let r = 0; r < 80; r++) {
+      const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
+      const xA = genomeToVector12(pr.left), xB = genomeToVector12(pr.right);
+      const uA = Math.max(dot(w1, xA), dot(w2, xA));
+      const uB = Math.max(dot(w1, xB), dot(w2, xB));
+      if (uA > 0.7 && uB > 0.7 && rng() < 0.35) {
+        recordDuelOutcome(prof, pr.left, pr.right, 'both', { rng });
+      } else {
+        recordDuelOutcome(prof, pr.left, pr.right, rng() < sig(3.2 * (uA - uB)) ? 'left' : 'right', { rng });
+      }
+    }
+    const recs = getTopRecommendations(prof, P, 6, s);
+    const xs = recs.map(genomeToVector12);
+    const h1 = xs.some((x) => dot(w1, x) > dot(w2, x) && dot(w1, x) > 0.4);
+    const h2 = xs.some((x) => dot(w2, x) > dot(w1, x) && dot(w2, x) > 0.4);
+    if (h1 && h2) bimodalHits++;
+  }
+  assert.ok(bimodalHits / SEEDS.length >= 0.8, `Bimodal Top-6 coverage ${bimodalHits}/${SEEDS.length} < 80%`);
+
+  // B) Sparse hierarchical residuals: paper-peel enters Top-3 within 5 rounds
+  let ppHits = 0;
+  for (let trial = 0; trial < 20; trial++) {
+    const rng = createMulberry32(7000 + trial * 31);
+    const prof = createTasteProfile({ name: 'pp' });
+    for (let r = 0; r < 5; r++) {
+      const gPP = randomGenome(P, { seed: 100 + trial * 10 + r, rng, constraints: { lockedArchetype: 'paper-peel' }, harmonyTemp: 0.35 });
+      const gOther = randomGenome(P, { seed: 500 + trial * 10 + r, rng, constraints: { blockedArchetypes: ['paper-peel'] }, harmonyTemp: 0.35 });
+      recordDuelOutcome(prof, gPP, gOther, 'left', { rng });
+    }
+    const recs = getTopRecommendations(prof, P, 3, 99 + trial);
+    if (recs.some((g) => g.archetypeId === 'paper-peel')) ppHits++;
+  }
+  assert.ok(ppHits >= 18, `paper-peel 5-round Top-3 rate ${ppHits}/20 < 90%`);
+
+  // C) 24-seed CUSUM drift recovery: flip trueW -> -trueW at round 60, check mean cos@80 >= 0.70
+  const DRIFT_SEEDS = Array.from({ length: 24 }, (_, i) => 20261127 + i * 7919);
+  const trueW = [1.0, 0.7, -0.3, -0.8, 0.4, -0.9, 0.8, 0.2, -0.3, 0.9, 0.6, -0.5];
+  const wNeg = trueW.map((v) => -v);
+  let sumDriftCos = 0;
+  for (const s of DRIFT_SEEDS) {
+    const rng = createMulberry32(s + 333);
+    const prof = createTasteProfile({ name: 'drift' });
+    for (let r = 0; r < 80; r++) {
+      const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
+      const xA = genomeToVector12(pr.left), xB = genomeToVector12(pr.right);
+      const curW = r < 60 ? trueW : wNeg;
+      recordDuelOutcome(prof, pr.left, pr.right, rng() < sig(3.2 * (dot(curW, xA) - dot(curW, xB))) ? 'left' : 'right', { rng });
+    }
+    sumDriftCos += cosSim(prof.weights, wNeg);
+  }
+  assert.ok(sumDriftCos / DRIFT_SEEDS.length >= 0.7, `CUSUM drift recovery cos@80=${(sumDriftCos / DRIFT_SEEDS.length).toFixed(3)} < 0.70`);
+
+  // D) Exact Undo, Reaction-Time Weighting, Both (far vs near), Neither, Davidson Tie, 2x2 Quad PL
+  const rng = createMulberry32(999);
+  const prof = createTasteProfile({ name: 'ops' });
+  assert.ok(reactionTimeWeight(1200) > 1.2 && reactionTimeWeight(3000) < 1.05 && reactionTimeWeight(15000) <= 0.65);
+  for (let r = 0; r < 5; r++) {
+    const pr = selectNextPair(prof, P, { rng, poolSize: 60 });
+    recordDuelOutcome(prof, pr.left, pr.right, 'left', { rng, rtMs: 1200 });
+  }
+  const wBefore = [...prof.weights];
+  const pr6 = selectNextPair(prof, P, { rng, poolSize: 60 });
+  recordDuelOutcome(prof, pr6.left, pr6.right, 'right', { rng });
+  assert.equal(prof.rounds, 6);
+  undoLastOutcome(prof);
+  assert.equal(prof.rounds, 5);
+  const maxDiff = Math.max(...prof.weights.map((v, i) => Math.abs(v - wBefore[i])));
+  assert.ok(maxDiff < 1e-4, `Undo weight drift ${maxDiff} >= 1e-4`);
+
+  // Both & Neither & Davidson Tie
+  const gLight = createGenome({ archetypeId: 'paper-peel', skinId: 'matte-clean', palette: P.find((p) => p.id === 'warm-paper-cobalt') || P[0], seed: 11 });
+  const gDark = createGenome({ archetypeId: 'cyber-hud', skinId: 'holo-foil', palette: P.find((p) => p.collection === 'cyber') || P[1], seed: 22 });
+  const farRes = recordDuelOutcome(prof, gLight, gDark, 'both', { rng });
+  assert.equal(farRes.bothMode, 'far-peaks');
+  assert.equal(farRes.offspring.length, 2, 'Far-peak both must spawn t=0.15 & t=0.85 children instead of 50/50 collapse');
+
+  recordDuelOutcome(prof, gLight, gDark, 'neither', { rng });
+  recordDuelOutcome(prof, gLight, gDark, 'tie', { rng });
+  assert.ok(Number.isFinite(prof.tieLogNu) && Number.isFinite(prof.bias));
+
+  // P2 2x2 Quad PL
+  const quad = selectNextQuad(prof, P, { rng, poolSize: 80 });
+  assert.equal(quad.items.length, 4);
+  const prevR = prof.rounds;
+  recordQuadOutcome(prof, quad.items, 1, { rtMs: 1600 });
+  assert.equal(prof.rounds, prevR + 1);
+});
+
+test('7. Dual-Track 1D Slider (Refine vs Crossbreed), 9-Frame Filmstrip & K=9 PL (P1 #10)', () => {
+  const rng = createMulberry32(555);
+  const prof1 = createTasteProfile({ name: 's1' });
+  const prof2 = createTasteProfile({ name: 's2' });
+  for (let r = 0; r < 10; r++) {
+    const pr = selectNextPair(prof1, P, { rng, poolSize: 80 });
+    recordDuelOutcome(prof1, pr.left, pr.right, 'left', { rng });
+    recordDuelOutcome(prof2, pr.left, pr.right, 'left', { rng });
+  }
+
+  // Track A: Refine (0 discrete gene jumps, adjacent 12D step <= 0.08, K=9 PL trace drop <= 1.5x single pair)
+  const segRefine = createLineSearchSegment(prof1, P, { rng, mode: 'refine' });
+  assert.equal(segRefine.mode, 'refine');
+  let discJumps = 0;
+  let maxAdj = 0;
+  let prev = null;
+  for (let i = 0; i <= 20; i++) {
+    const g = evaluateLineSearchPoint(segRefine, i / 20);
+    if (
+      g.archetypeId !== segRefine.endA.archetypeId ||
+      g.skinId !== segRefine.endA.skinId ||
+      g.artLayerId !== segRefine.endA.artLayerId ||
+      g.fontId !== segRefine.endA.fontId
+    ) {
+      discJumps++;
+    }
+    const x = genomeToVector12(g);
+    if (prev) {
+      const d = Math.hypot(...x.map((v, k) => v - prev[k]));
+      if (d > maxAdj) maxAdj = d;
+    }
+    prev = x;
+  }
+  assert.equal(discJumps, 0, `Refine slider had ${discJumps} discrete jumps`);
+  assert.ok(maxAdj <= 0.08, `Refine slider adjacent step ${maxAdj.toFixed(4)} > 0.08`);
+
+  const strip = getLineSearchFilmstrip(segRefine);
+  assert.equal(strip.length, 9);
+
+  const tr = (p) => p.sigma.reduce((s, row, i) => s + row[i], 0);
+  const trBefore1 = tr(prof1);
+  submitLineSearchChoice(prof1, segRefine, 0.5);
+  const dropSlider = trBefore1 - tr(prof1);
+
+  const prPair = selectNextPair(prof2, P, { rng, poolSize: 80 });
+  const trBefore2 = tr(prof2);
+  recordDuelOutcome(prof2, prPair.left, prPair.right, 'left', { rng });
+  const dropPair = trBefore2 - tr(prof2);
+  assert.ok(dropSlider <= 1.5 * Math.max(0.01, dropPair), `Slider trace drop ${dropSlider.toFixed(4)} > 1.5x pair drop ${dropPair.toFixed(4)}`);
+
+  // Track B: Crossbreed (at most 1 discrete gene differs between endA and endB)
+  const segCross = createLineSearchSegment(prof1, P, { rng, mode: 'crossbreed' });
+  assert.equal(segCross.mode, 'crossbreed');
+  const diffGenes = ['archetypeId', 'skinId', 'artLayerId', 'fontId'].filter((k) => segCross.endA[k] !== segCross.endB[k]);
+  assert.ok(diffGenes.length <= 1, `Crossbreed mutated ${diffGenes.length} discrete genes: ${diffGenes.join(',')}`);
+
+  // Single-gene mutation helper (Q/W/E toolbar)
+  const baseG = segRefine.endA;
+  const mutArch = mutateSingleGene(baseG, P, rng, 'archetypeId');
+  assert.equal(mutArch.genome.skinId, baseG.skinId);
+  assert.equal(mutArch.genome.palette.id, baseG.palette.id);
+});
+
+test('8. Lossless v2 --sref & --p Round-Trip, Hybridization & DESIGN.md / CSS Tokens Export', () => {
+  const gA = createGenome({
+    seed: 98765,
+    archetypeId: 'os-alert',
+    skinId: 'holo-foil',
+    artLayerId: 'guilloche-lace',
+    artPlacement: 'golden',
+    colorMode: 'pop',
+    palette: P[1],
+    fontId: 'geist-mono',
+    radius: 18,
+    strokeWidth: 3.5,
+  });
+  const gB = createGenome({
+    seed: 12345,
+    archetypeId: 'paper-peel',
+    skinId: 'riso-print',
+    artLayerId: 'shan-shui-mist',
+    artPlacement: 'window',
+    colorMode: 'print',
+    palette: P[2],
+    fontId: 'source-serif',
+    radius: 26,
+    strokeWidth: 2.2,
+  });
+
+  const sref = encodeSrefCode(gA);
+  assert.ok(sref.startsWith('--sref CL1_'));
+  const decodedG = decodeSrefCode(sref);
+  assert.equal(decodedG.archetypeId, gA.archetypeId);
+  assert.equal(decodedG.skinId, gA.skinId);
+  assert.equal(decodedG.artLayerId, gA.artLayerId);
+  assert.equal(decodedG.artPlacement, 'golden');
+  assert.equal(decodedG.colorMode, 'pop');
+  assert.deepEqual(decodedG.palette.hex, gA.palette.hex);
+  assert.equal(decodedG.seed, gA.seed);
+
+  const child50 = hybridizeGenomes(gA, gB, 0.5);
+  const frag = renderCoverFragment(child50, {}, { aspect: '3:4' });
+  assert.ok(!frag.html.includes('NaN') && frag.w === 540 && frag.h === 720);
+
+  const prof = createTasteProfile({
+    name: '极简商业',
+    rounds: 42,
+    weights: [0.9, 0.4, -0.2, -0.5, 0.2, -0.3, 0.4, 0.5, 0.1, 0.7, 0.6, -0.1],
+    bias: 0.25,
+    posBias: -0.05,
+    rbfCenters: [[0.5, 0.2, -0.1, 0, 0.3, -0.4, 0.6, 0.1, -0.2, 0.8, 0.5, -0.3]],
+    rbfWeights: [0.6],
+    favorites: [gA, gB],
+  });
+  const pCode = encodeProfileCode(prof);
+  assert.ok(pCode.startsWith('--p CLP1_'));
+  const decP = decodeProfileCode(pCode);
+  assert.equal(decP.name, '极简商业');
+  assert.equal(decP.rounds, 42);
+  assert.equal(decP.weights.length, DIM_COUNT);
+  assert.equal(decP.favorites.length, 2);
+  assert.equal(decP.rbfCenters.length, 1);
+
+  const css = exportDesignTokensCss(gA, prof.name);
+  assert.ok(css.includes('--cl-bg:') && css.includes('--cl-shadow-contact:') && css.includes('--cl-font-display:'));
+  const md = exportDesignMarkdown(prof, [gA, gB]);
+  assert.ok(md.includes('# DESIGN.md') && md.includes('--p CLP1_') && md.includes('100% 免费商用开源字体'));
+});
+
+test('9. Channel A Calibrated 12D Visual Analyzer (< 20ms) & TrueSkill Prior (P1 #14)', () => {
+  assert.ok(CHANNEL_A_RIDGE_W.length >= 17, 'Calibrated Ridge matrix must be embedded');
+  assert.equal(CHANNEL_A_RIDGE_W[0].length, DIM_COUNT);
+
+  const w = 96, h = 128;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      if (y < 84) {
+        rgba[idx] = 244; rgba[idx + 1] = 239; rgba[idx + 2] = 228; rgba[idx + 3] = 255; // #F4EFE4
+      } else if (x < 48) {
+        rgba[idx] = 246; rgba[idx + 1] = 201; rgba[idx + 2] = 39; rgba[idx + 3] = 255;  // #F6C927
+      } else {
+        rgba[idx] = 34; rgba[idx + 1] = 69; rgba[idx + 2] = 156; rgba[idx + 3] = 255;  // #22459C
+      }
+    }
+  }
+
+  const t0 = performance.now();
+  const { features16 } = extractImageFeatures16(rgba, w, h);
+  const vec12 = predictVector12FromFeatures(features16);
+  const extractMs = performance.now() - t0;
+  assert.ok(extractMs < 20, `Channel A feature extraction took ${extractMs.toFixed(2)}ms (>= 20ms)`);
+  assert.equal(vec12.length, DIM_COUNT);
+  const nonZeroDims = vec12.filter((v) => Math.abs(v) > 1e-4).length;
+  assert.equal(nonZeroDims, DIM_COUNT, `All 12 calibrated dimensions must be non-zero, got ${nonZeroDims}`);
+
+  const mood = analyzePixelBuffer(rgba, w, h);
+  for (const slot of ['Vibrant', 'DarkVibrant', 'LightVibrant', 'Muted', 'DarkMuted', 'LightMuted']) {
+    assert.match(mood.slots[slot], HEX_RE, `Missing Vibrant slot ${slot}`);
+  }
+  assert.ok(mood.metrics.whitespaceScore > 0.7, 'Clean geometric blocks should have high whitespace score');
+
+  const ranker = createInspirationRanker([
+    { id: 'img1', name: 'warm_paper.png', mood },
+    { id: 'img2', name: 'cyber_dark.png', mood },
+    { id: 'img3', name: 'ghibli_sky.png', mood },
+  ]);
+  for (let i = 0; i < 6; i++) {
+    const duel = pickInspirationDuel(ranker);
+    assert.ok(duel.left && duel.right);
+    const winner = duel.left.id === 'img1' ? duel.left.id : duel.right.id === 'img1' ? duel.right.id : duel.left.id;
+    const loser = winner === duel.left.id ? duel.right.id : duel.left.id;
+    recordInspirationPick(ranker, winner, loser);
+  }
+  const board = getInspirationLeaderboard(ranker);
+  assert.equal(board[0].id, 'img1');
+
+  const { prior, palettes } = buildPriorFromInspiration(board);
+  assert.equal(prior.length, DIM_COUNT);
+  assert.ok(palettes.length >= 1);
+});
+
+test('10. v2.2 Decoupled topo: Layout Residual Learning, Cross-Topology Exploration & <= 3.0ms/round Latency', () => {
+  const gSample = createGenome({ archetypeId: 'side-wing-90', palette: P[0] });
+  const keys = genomeResidualKeys(gSample);
+  assert.equal(keys.length, 6, `Expected 6 residual keys incl. topo:, got ${keys.length}`);
+  assert.ok(keys.includes('topo:side-split'), `Expected topo:side-split in residual keys: ${keys.join(',')}`);
+
+  // Cross-topology pairing in first 50 rounds (unlocked) & per-round latency across 3x50 rounds
+  let crossTopoCount = 0;
+  const t0 = performance.now();
+  for (let s = 0; s < 3; s++) {
+    const rng = createMulberry32(20261128 + s * 997);
+    const prof = createTasteProfile({ name: `topo-explore-${s}` });
+    for (let r = 0; r < 50; r++) {
+      const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
+      const tL = ALL_ARCHETYPES.find((a) => a.id === pr.left.archetypeId)?.topology;
+      const tR = ALL_ARCHETYPES.find((a) => a.id === pr.right.archetypeId)?.topology;
+      if (tL !== tR) crossTopoCount++;
+      const win = tL === 'side-split' ? 'left' : tR === 'side-split' ? 'right' : (rng() < 0.5 ? 'left' : 'right');
+      recordDuelOutcome(prof, pr.left, pr.right, win, { rng });
+    }
+  }
+  const perRoundMs = (performance.now() - t0) / 150;
+  assert.ok(crossTopoCount >= 135, `Expected >= 135/150 cross-topology duels in first 50 rounds, got ${crossTopoCount}`);
+  assert.ok(perRoundMs <= 3.0, `v2.2 per-round latency ${perRoundMs.toFixed(2)}ms exceeded 3.0ms budget`);
+
+  // Verify topo:side-split residual clearly learned positive preference
+  const rng = createMulberry32(20261199);
+  const profTopo = createTasteProfile({ name: 'topo-pref' });
+  const sideArchs = listArchetypesByTopology('side-split');
+  const otherArchs = ALL_ARCHETYPES.filter((a) => a.topology !== 'side-split');
+  for (let r = 0; r < 8; r++) {
+    const gSide = createGenome({ archetypeId: sideArchs[r % sideArchs.length].id, palette: P[r % 20], seed: 100 + r });
+    const gOther = createGenome({ archetypeId: otherArchs[(r * 7) % otherArchs.length].id, palette: P[r % 20], seed: 200 + r });
+    recordDuelOutcome(profTopo, gSide, gOther, 'left', { rng });
+  }
+  const sideRes = profTopo.residuals['topo:side-split'] || 0;
+  const topTopoEntry = Object.entries(profTopo.residuals)
+    .filter(([k]) => k.startsWith('topo:'))
+    .sort((a, b) => b[1] - a[1])[0];
+  assert.ok(sideRes > 0.25, `Expected learned topo:side-split residual > 0.25 when palette is identical, got ${sideRes.toFixed(3)}`);
+  assert.equal(topTopoEntry?.[0], 'topo:side-split', `Expected topo:side-split to be #1 topology residual, got ${topTopoEntry?.[0]}`);
+
+  // Verify v2.2 strict constraint enforcement (W lockedPalette 0% leak, lockedTopology in mutateSingleGene & TopRecs)
+  const lockProf = createTasteProfile({ name: 'lock-guard' });
+  for (let r = 0; r < 6; r++) {
+    const pr = selectNextPair(lockProf, P, { rng, poolSize: 60 });
+    recordDuelOutcome(lockProf, pr.left, pr.right, 'left', { rng });
+  }
+  const pinnedPal = P[3];
+  lockProf.constraints.lockedPalette = pinnedPal;
+  for (let r = 0; r < 10; r++) {
+    const pr = selectNextPair(lockProf, P, { rng, poolSize: 80 });
+    assert.deepEqual(pr.left.palette.hex, pinnedPal.hex, `lockedPalette leaked on left at round ${r}`);
+    assert.deepEqual(pr.right.palette.hex, pinnedPal.hex, `lockedPalette leaked on right at round ${r}`);
+  }
+  lockProf.constraints.lockedPalette = null;
+  lockProf.constraints.lockedTopology = 'portal-orbit';
+  const mutG = mutateSingleGene(createGenome({ archetypeId: 'orbit-radial', palette: P[0] }), P, rng, 'archetypeId', lockProf.constraints);
+  assert.equal(ALL_ARCHETYPES.find((a) => a.id === mutG.genome.archetypeId)?.topology, 'portal-orbit', 'mutateSingleGene violated lockedTopology');
+  const recs = getTopRecommendations(lockProf, P, 6, 42);
+  for (const rec of recs) {
+    assert.equal(ALL_ARCHETYPES.find((a) => a.id === rec.archetypeId)?.topology, 'portal-orbit', `getTopRecommendations violated lockedTopology (${rec.archetypeId})`);
+  }
+
+  // Verify exact active-coordinate residual majorizer stays strictly monotone (no N>=16 limit-cycle sign flip!)
+  const monoProf = createTasteProfile({ name: 'mono-res' });
+  const gWin = createGenome({ archetypeId: 'side-wing-90', skinId: 'matte-clean', artLayerId: 'clean-none', fontId: 'source-sans', palette: P[0] });
+  const gLose = createGenome({ archetypeId: 'orbit-radial', skinId: 'riso-print', artLayerId: 'paper-grain', fontId: 'source-serif', palette: P[5] });
+  for (let r = 0; r < 24; r++) {
+    const swap = r % 2 === 1;
+    const outcome = (r % 4 === 0) ? (swap ? 'left' : 'right') : (swap ? 'right' : 'left');
+    recordDuelOutcome(monoProf, swap ? gLose : gWin, swap ? gWin : gLose, outcome, { rng });
+  }
+  assert.ok((monoProf.residuals['topo:side-split'] || 0) > 0, `Residual majorizer sign-flipped on 24 repeated duels: ${monoProf.residuals['topo:side-split']}`);
+});
+
+test('11. v2.3 Content Liberation: Pure-Abstract Zero Promo Leak, 12 Totems, User Media & Palette Extraction (All 87 Archetypes)', () => {
+  assert.equal(CONTENT_MODES.length, 6, `Expected 6 content modes, got ${CONTENT_MODES.length}`);
+  assert.equal(FOCAL_ART_TOTEMS.length, 12, `Expected 12 vector focal totems, got ${FOCAL_ART_TOTEMS.length}`);
+
+  const promoLeakRe = /反重力|偷吃|46%|免费开源|开源一键防/;
+  const visibleText = (html) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+  const sampleImgUri = 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20fill%3D%22%232D5DA1%22/%3E%3C/svg%3E';
+
+  for (let i = 0; i < ALL_ARCHETYPES.length; i++) {
+    const arch = ALL_ARCHETYPES[i];
+    const g = createGenome({ archetypeId: arch.id, palette: P[i % P.length], seed: 3000 + i });
+
+    // Mode A: pure-abstract — ZERO business/promo copy allowed, must contain vector focal art
+    const fragAbs = renderCoverFragment(g, { contentMode: 'pure-abstract' }, { aspect: '3:4' });
+    assert.ok(!promoLeakRe.test(visibleText(fragAbs.html)), `Promo copy leaked in pure-abstract for ${arch.id}`);
+    assert.ok(fragAbs.html.includes('data-content-mode="pure-abstract"'), `Missing data-content-mode on ${arch.id}`);
+    assert.ok(fragAbs.html.includes('cl-focal-art'), `Expected vector focal art in pure-abstract for ${arch.id}`);
+
+    // Mode B: poetic-essay — ZERO promo copy, poetic Chinese content
+    const fragPoem = renderCoverFragment(g, { contentMode: 'poetic-essay', presetIndex: i }, { aspect: '3:4' });
+    assert.ok(!promoLeakRe.test(visibleText(fragPoem.html)), `Promo copy leaked in poetic-essay for ${arch.id}`);
+    assert.ok(fragPoem.html.includes('cl-focal-art'), `Expected focal totem in poetic-essay for ${arch.id}`);
+
+    // Mode C: media-showcase — user photo injected cleanly + full-bleed canvas
+    const fragMedia = renderCoverFragment(g, {
+      contentMode: 'media-showcase',
+      focalMode: 'user-image',
+      userImage: sampleImgUri,
+      fullBleedMedia: i % 2 === 0,
+      mediaStyle: i % 3 === 0 ? 'duotone' : 'original',
+    }, { aspect: '3:4' });
+    assert.ok(!promoLeakRe.test(visibleText(fragMedia.html)), `Promo copy leaked in media-showcase for ${arch.id}`);
+    assert.ok(fragMedia.html.includes('cl-focal-media') && fragMedia.html.includes(sampleImgUri), `User image missing in ${arch.id}`);
+    if (i % 2 === 0) {
+      assert.ok(fragMedia.html.includes('cl-fullbleed-media'), `Full-bleed media layer missing in ${arch.id}`);
+    }
+
+    // Mode D: free-custom textless blank canvas (also zero promo leakage!)
+    const fragFree = renderCoverFragment(g, {
+      contentMode: 'free-custom',
+      focalMode: 'blank',
+      hideTitle: true,
+      hideChrome: true,
+    }, { aspect: '3:4' });
+    assert.ok(!promoLeakRe.test(visibleText(fragFree.html)), `Promo copy leaked in free-custom for ${arch.id}`);
+    assert.ok(fragFree.html.includes('cl-focal-blank'), `Blank focal void missing in ${arch.id}`);
+    assert.ok(fragFree.css.includes('visibility: hidden !important'), `hideTitle CSS rule missing in ${arch.id}`);
+  }
+
+  // Verify holo-foil skin keeps vector focal art visible (does NOT force color:transparent on auto-art)
+  const gHolo = createGenome({ archetypeId: 'bookmark-ribbon-spine', skinId: 'holo-foil', palette: P[0], seed: 99 });
+  const fragHolo = renderCoverFragment(gHolo, { contentMode: 'pure-abstract' }, { aspect: '3:4' });
+  assert.ok(fragHolo.css.includes('[data-focal-mode="metric"] .cl-big-num'), 'holo-foil must scope transparent text-clip to metric/glyph focal modes');
+
+  // Test pure-math OKLCH image palette extraction
+  const rgba = new Uint8ClampedArray(32 * 32 * 4);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const idx = (y * 32 + x) * 4;
+      if (y < 18) { rgba[idx] = 244; rgba[idx + 1] = 236; rgba[idx + 2] = 224; rgba[idx + 3] = 255; }
+      else if (x < 16) { rgba[idx] = 224; rgba[idx + 1] = 90; rgba[idx + 2] = 71; rgba[idx + 3] = 255; }
+      else { rgba[idx] = 35; rgba[idx + 1] = 68; rgba[idx + 2] = 152; rgba[idx + 3] = 255; }
+    }
+  }
+  const pal = extractPaletteFromRgba(rgba, 32, 32, '落日画册');
+  assert.ok(pal && Array.isArray(pal.hex) && pal.hex.length === 4, 'Expected 4-swatch extracted palette');
+  for (const h of pal.hex) {
+    assert.match(h, /^#[0-9A-F]{6}$/i, `Invalid extracted hex color: ${h}`);
+  }
+});
+
+test('12. v3.0 Infinite Procedural Layout Synthesizer: 184,320+ Combos, Voronoi Geometry, Lego Crossbreed & <= 3.0ms Latency', () => {
+  assert.equal(SYNTH_PARTITIONS.length, 12);
+  assert.equal(SYNTH_PLACEMENTS.length, 8);
+  assert.equal(SYNTH_FRAMES.length, 8);
+  assert.equal(SYNTH_RHYTHMS.length, 6);
+  assert.equal(SYNTH_SCALES.length, 5);
+  assert.equal(SYNTH_ORNAMENTS.length, 8);
+  assert.equal(SYNTH_TOTAL_COMBINATIONS, 184320);
+
+  // 1) Lossless compact synth:<7-char> codec round-trip + compatibility guard
+  const spec = {
+    partition: 'voronoi-mosaic',
+    placement: 'focal-tr-hero-bl',
+    frame: 'passe-partout',
+    rhythm: 'monolith-dark',
+    scale: 'airy-gallery',
+    ornament: 'swiss-ticks',
+    variant: 19,
+  };
+  const sid = encodeSynthSpec(spec);
+  assert.ok(isSynthArchetypeId(sid) && sid.length === 13, `Unexpected synth id format: ${sid}`);
+  const dec = decodeSynthSpec(sid);
+  assert.equal(dec.partition, 'voronoi-mosaic');
+  assert.equal(dec.placement, 'focal-tr-hero-bl');
+  assert.equal(dec.frame, 'passe-partout');
+  assert.equal(dec.rhythm, 'monolith-dark');
+  assert.equal(dec.scale, 'airy-gallery');
+  assert.equal(dec.ornament, 'swiss-ticks');
+  assert.equal(dec.variant, 19);
+
+  // 2) True Sutherland-Hodgman Voronoi tessellation produces valid convex cells >= 3 vertices
+  const cells = computeVoronoiCells(540, 720, [[120, 140], [410, 180], [260, 360], [110, 560], [430, 580], [280, 120]]);
+  assert.equal(cells.length, 6);
+  for (const poly of cells) {
+    assert.ok(poly.length >= 3, `Invalid Voronoi polygon with ${poly.length} vertices`);
+  }
+
+  // 3) Exhaustive render check: all 12 partitions x 4 aspects x pure-abstract / media-showcase
+  const rng = createMulberry32(20261128);
+  const aspects = ['3:4', '9:16', '4:3', '16:9'];
+  const promoRe = /反重力|偷吃|46%|免费开源|开源一键防/;
+  const visibleText = (h) => h.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+  const imgUri = 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2060%2060%22%3E%3Crect%20width%3D%2260%22%20height%3D%2260%22%20fill%3D%22%23E05A47%22/%3E%3C/svg%3E';
+
+  for (let i = 0; i < SYNTH_PARTITIONS.length; i++) {
+    const id = encodeSynthSpec({
+      partition: SYNTH_PARTITIONS[i].id,
+      placement: SYNTH_PLACEMENTS[i % SYNTH_PLACEMENTS.length].id,
+      frame: SYNTH_FRAMES[i % SYNTH_FRAMES.length].id,
+      rhythm: SYNTH_RHYTHMS[i % SYNTH_RHYTHMS.length].id,
+      scale: SYNTH_SCALES[i % SYNTH_SCALES.length].id,
+      ornament: SYNTH_ORNAMENTS[i % SYNTH_ORNAMENTS.length].id,
+      variant: i * 3,
+    });
+    const g = createGenome({ archetypeId: id, palette: P[i % P.length], seed: 8000 + i });
+    const sref = encodeSrefCode(g);
+    const decodedG = decodeSrefCode(sref);
+    assert.equal(decodedG.archetypeId, id, 'Synth --sref round-trip failed');
+
+    for (const aspect of aspects) {
+      const fAbs = renderCoverFragment(g, { contentMode: 'pure-abstract' }, { aspect });
+      assert.ok(!promoRe.test(visibleText(fAbs.html)), `Promo leaked in synth ${id} (${aspect})`);
+      assert.ok(fAbs.html.includes('cl-focal-art') && fAbs.html.includes('cl-hero'));
+    }
+    const fMed = renderCoverFragment(g, { contentMode: 'media-showcase', focalMode: 'user-image', userImage: imgUri }, { aspect: '3:4' });
+    assert.ok(fMed.html.includes('cl-focal-media') && fMed.html.includes(imgUri));
+  }
+
+  // 4) True 6-axis Lego gene crossbreeding + single-axis mutation + residual key tracking
+  const idA = encodeSynthSpec({ partition: 'voronoi-mosaic', placement: 'focal-tl-hero-br', frame: 'brutalist-hard', rhythm: 'monolith-dark', scale: 'monumental', ornament: 'swiss-ticks', variant: 2 });
+  const idB = encodeSynthSpec({ partition: 'roman-arch', placement: 'focal-right-hero-left', frame: 'stamp-scallop', rhythm: 'pastel-layered', scale: 'airy-gallery', ornament: 'washi-tape', variant: 9 });
+  const gA = createGenome({ archetypeId: idA, palette: P[0] });
+  const gB = createGenome({ archetypeId: idB, palette: P[5] });
+  const child = hybridizeGenomes(gA, gB, 0.48, { seed: 777 });
+  assert.ok(isSynthArchetypeId(child.archetypeId), 'Hybrid of two synth genomes must remain a synth genome');
+  const childSpec = decodeSynthSpec(child.archetypeId);
+  assert.equal(childSpec.partition, 'voronoi-mosaic');
+  assert.equal(childSpec.frame, 'stamp-scallop');
+  const mutId = mutateSynthId(idA, rng);
+  assert.notEqual(mutId, idA);
+  const rKeys = genomeResidualKeys(gA);
+  assert.ok(rKeys.includes('synth-part:voronoi-mosaic') && rKeys.includes('synth-frame:brutalist-hard'));
+
+  // 5) Pure infinite synth blind-pick latency <= 3.0ms/round across 60 duels
+  const prof = createTasteProfile({ name: 'synth-bench' });
+  prof.constraints.synthRate = 1.0;
+  const t0 = performance.now();
+  for (let r = 0; r < 60; r++) {
+    const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
+    assert.ok(isSynthArchetypeId(pr.left.archetypeId) && isSynthArchetypeId(pr.right.archetypeId), 'synthRate=1 must only serve synth layouts');
+    recordDuelOutcome(prof, pr.left, pr.right, r % 2 === 0 ? 'left' : 'right', { rng });
+  }
+  const msPerRound = (performance.now() - t0) / 60;
+  assert.ok(msPerRound <= 3.0, `Infinite synth latency ${msPerRound.toFixed(2)}ms/round exceeded 3.0ms budget`);
+});

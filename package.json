@@ -1,0 +1,29 @@
+{
+  "name": "chooselove",
+  "version": "1.0.0",
+  "description": "Local zero-token visual aesthetic evolution console & parametric cover studio — pick what you love, converge in 30-100 rounds, export --p profiles, DESIGN.md & 4-size @2x PNGs.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "fetch-palettes": "node scripts/fetch_palettes.mjs",
+    "calibrate-channel-a": "node scripts/calibrate_channel_a.mjs --n 1600 --write",
+    "build": "node scripts/build_standalone.mjs",
+    "export": "node scripts/export_4sizes.mjs",
+    "test": "node --test test/core.test.mjs"
+  },
+  "keywords": [
+    "design-system",
+    "generative-art",
+    "cover-generator",
+    "preference-learning",
+    "bradley-terry",
+    "oklch",
+    "svg",
+    "design-md"
+  ]
+}

@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>ChooseLove v1.0 · 无限乐高排版合成器 & 纯粹审美万能画布</title>
+  <link rel="stylesheet" href="/ui/styles.css"/>
+</head>
+<body>
+  <div id="app" class="cl-shell">
+    <!-- Top Compact Navigation -->
+    <header class="cl-topbar">
+      <div class="cl-brand">
+        <span class="cl-brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+            <rect x="2" y="2" width="28" height="28" rx="8" fill="#FFC900" stroke="#141414" stroke-width="2.6"/>
+            <path d="M16 23.5C16 23.5 8.5 18.6 8.5 13.1C8.5 10.6 10.4 8.8 12.7 8.8C14.2 8.8 15.4 9.6 16 10.8C16.6 9.6 17.8 8.8 19.3 8.8C21.6 8.8 23.5 10.6 23.5 13.1C23.5 18.6 16 23.5 16 23.5Z" fill="#FF90E8" stroke="#141414" stroke-width="2.2" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="cl-brand-title">ChooseLove</span>
+        <span id="mode-badge" class="cl-chip cl-chip-muted">本地服务</span>
+      </div>
+
+      <nav class="cl-tabs" role="tablist" aria-label="工作台视图">
+        <button class="cl-tab active" data-view="duel" role="tab">盲选进化</button>
+        <button class="cl-tab" data-view="synth" role="tab">无限合成器 (∞)</button>
+        <button class="cl-tab" data-view="atlas" role="tab">排版图鉴 (87)</button>
+        <button class="cl-tab" data-view="slider" role="tab">1D 微调滑块</button>
+        <button class="cl-tab" data-view="hybrid" role="tab">双图杂交台</button>
+        <button class="cl-tab" data-view="inspiration" role="tab">灵感盲选</button>
+        <button class="cl-tab" data-view="export" role="tab">档案与导出</button>
+      </nav>
+
+      <div class="cl-top-actions">
+        <select id="profile-select" class="cl-select" title="切换独立品味档案"></select>
+        <span id="round-pill" class="cl-chip">第 0 轮</span>
+        <span id="guess-badge" class="cl-chip cl-chip-lime" title="诚实滚动留出预测命中率（决策前预测 vs 实际选择）">猜中 --/10</span>
+        <button id="btn-xray" class="cl-btn cl-btn-ghost" title="开关极客透视侧栏">极客透视</button>
+        <button id="btn-theme" class="cl-btn cl-btn-ghost" title="切换深浅工作台">浅/暗</button>
+      </div>
+    </header>
+
+    <!-- v2.3 Global Content Liberation / Expression Bar -->
+    <div id="expression-bar" class="cl-expr-bar" aria-label="内容表达自由栏">
+      <div class="cl-expr-left">
+        <span class="cl-expr-label">内容表达</span>
+        <div id="expr-mode-pills" class="cl-expr-pills">
+          <button class="cl-pill-btn active" data-cmode="pure-abstract" title="零业务文案与数字干扰，纯靠构图、色域与质感盲选审美">纯抽象审美</button>
+          <button class="cl-pill-btn" data-cmode="poetic-essay" title="哲思散文、视觉诗与电影感海报，无大数字、无按钮">诗意视觉</button>
+          <button class="cl-pill-btn" data-cmode="media-showcase" title="用你的照片、插画或 AI 生图做主视觉，融入 87 套排版">我的图片</button>
+          <button class="cl-pill-btn" data-cmode="editorial-life" title="读书笔记、黑胶音乐、播客、影评与日常金句">随笔音乐</button>
+          <button class="cl-pill-btn" data-cmode="data-promo" title="原版科技实测与商业拆解数据封面 (46% / $120K)">数据卡</button>
+          <button class="cl-pill-btn" data-cmode="free-custom" title="不限题材，每个文字槽、主图、单字、数字与角标均可自由开关">自由定制</button>
+        </div>
+      </div>
+
+      <div class="cl-expr-actions">
+        <input id="input-expr-image" type="file" accept="image/*" multiple style="display:none;"/>
+        <button id="btn-expr-upload" class="cl-mini-btn cl-mini-sky" title="上传本地图片，或直接拖拽/Ctrl+V 粘贴任意图片">＋ 传图 / 粘贴</button>
+        <button id="btn-expr-extract-pal" class="cl-mini-btn" style="display:none;" title="从当前上传的图片自动提取和谐 4 色板并锁色刷 87 套排版">吸图配色</button>
+        <button id="btn-expr-cycle" class="cl-mini-btn" title="切换当前模式的矢量意象图腾或题材预设">↻ 换意象</button>
+        <button id="btn-expr-notext" class="cl-mini-btn" title="隐藏标题，呈现纯粹无字画面">无字纯画面</button>
+        <button id="btn-expr-fullbleed" class="cl-mini-btn" title="将图片平铺为整张画面的沉浸式全幅底图">全幅底图</button>
+        <button id="btn-expr-drawer" class="cl-mini-btn" title="展开自由调节槽位：主视觉类型、滤镜、标题与单字">精细调节 ▾</button>
+      </div>
+    </div>
+
+    <!-- Collapsible Free-Compose Customizer Tray -->
+    <div id="expr-custom-drawer" class="cl-expr-drawer" style="display:none;">
+      <div class="cl-expr-drawer-row">
+        <label class="cl-expr-field">
+          <span>主视觉位</span>
+          <select id="expr-focal-mode" class="cl-select-sm">
+            <option value="auto-art">自动矢量艺术图腾</option>
+            <option value="user-image">我的图片 / 画册图</option>
+            <option value="glyph">单字巨印 (如 光/静/醒)</option>
+            <option value="metric">数据数字 (如 46%)</option>
+            <option value="blank">极简留白呼吸</option>
+          </select>
+        </label>
+        <label class="cl-expr-field">
+          <span>矢量图腾</span>
+          <select id="expr-totem-select" class="cl-select-sm"></select>
+        </label>
+        <label class="cl-expr-field">
+          <span>图片融合滤镜</span>
+          <select id="expr-media-style" class="cl-select-sm">
+            <option value="original">原色直出</option>
+            <option value="film">胶片柔暖</option>
+            <option value="duotone">主题双色调 Duotone</option>
+            <option value="muted">低饱纸感</option>
+          </select>
+        </label>
+        <label class="cl-expr-field" style="flex:1.4; min-width:180px;">
+          <span>主标题（留空 = 无字纯画面，| 可分轻重）</span>
+          <input id="expr-title" class="cl-input-sm" placeholder="输入任意题材标题，或留空..."/>
+        </label>
+        <label class="cl-expr-field" style="width:110px;">
+          <span>单字 / 数字</span>
+          <input id="expr-focal-text" class="cl-input-sm" placeholder="光 / 46%"/>
+        </label>
+        <label class="cl-expr-check">
+          <input id="expr-hide-chrome" type="checkbox" checked/>
+          <span>隐藏促销按钮/杂标</span>
+        </label>
+      </div>
+      <div id="expr-media-thumbs" class="cl-expr-thumbs" style="display:none;"></div>
+    </div>
+
+    <!-- Main Workspace + Collapsible Geek X-Ray Drawer -->
+    <div class="cl-body">
+      <main class="cl-main">
+        <!-- VIEW 1: IMMERSIVE BLIND-PICK DUEL (1v1 / 2x2 Quad / 180px Feed Mode) -->
+        <section id="view-duel" class="cl-view active">
+          <div class="cl-duel-meta">
+            <span id="stage-label" class="cl-stage-pill">阶段 1 · 跨宇宙大探索</span>
+            <div class="cl-aspect-pills" id="duel-aspect-pills">
+              <button class="cl-pill-btn active" data-aspect="3:4">3:4</button>
+              <button class="cl-pill-btn" data-aspect="9:16">9:16 安全区</button>
+              <button class="cl-pill-btn" data-aspect="4:3">4:3</button>
+              <button class="cl-pill-btn" data-aspect="16:9">16:9 B站</button>
+            </div>
+            <div class="cl-mode-toggles">
+              <div class="cl-aspect-pills" id="duel-synth-pills" title="控制盲选库：87 套手作经典 vs 混入 18 万+ 乐高无限合成排版">
+                <button class="cl-pill-btn" data-synth-rate="0">87经典</button>
+                <button class="cl-pill-btn active" data-synth-rate="0.55">混合无限∞</button>
+                <button class="cl-pill-btn" data-synth-rate="1">纯无限∞</button>
+              </div>
+              <button id="btn-feed-180" class="cl-pill-btn" title="切换小红书双列 180px 信息流实感预览">180px 信息流</button>
+              <button id="btn-quad-mode" class="cl-pill-btn" title="切换 2x2 四图 Plackett-Luce 快刷模式 (快捷键 1/2/3/4)">2×2 四图快刷</button>
+              <span id="duel-prob" class="cl-muted-mono">GH-BALD 精确重拟合</span>
+            </div>
+          </div>
+
+          <!-- Active Palette / Layout Lock Status Banner -->
+          <div id="lock-status-banner" class="cl-lock-banner" style="display:none;"></div>
+
+          <!-- Standard 1v1 Duel Stage -->
+          <div id="duel-stage-1v1" class="cl-duel-stage">
+            <article class="cl-duel-card" id="card-left" data-side="left" tabindex="0">
+              <div class="cl-preview-frame" id="preview-left"></div>
+              <div class="cl-card-bar">
+                <div class="cl-card-caption" id="caption-left"></div>
+                <div class="cl-card-tools">
+                  <button class="cl-mini-btn cl-mini-sky" data-action="keep-pal-left" title="锁死左图配色，只换 87 套空间排版">留色换排版</button>
+                  <button class="cl-mini-btn" data-action="fav-left" title="收藏进杂交台 (Space)">★ 收藏</button>
+                  <button class="cl-mini-btn" data-action="hybrid-a-left" title="送入杂交台母本 A">→ 杂交A</button>
+                </div>
+              </div>
+            </article>
+
+            <div class="cl-duel-vs">VS</div>
+
+            <article class="cl-duel-card" id="card-right" data-side="right" tabindex="0">
+              <div class="cl-preview-frame" id="preview-right"></div>
+              <div class="cl-card-bar">
+                <div class="cl-card-caption" id="caption-right"></div>
+                <div class="cl-card-tools">
+                  <button class="cl-mini-btn cl-mini-sky" data-action="keep-pal-right" title="锁死右图配色，只换 87 套空间排版">留色换排版</button>
+                  <button class="cl-mini-btn" data-action="fav-right" title="收藏进杂交台">★ 收藏</button>
+                  <button class="cl-mini-btn" data-action="hybrid-b-right" title="送入杂交台母本 B">→ 杂交B</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- 400ms Near-Peak Crossfade Birth Overlay -->
+            <div id="both-crossfade" class="cl-crossfade-overlay" aria-hidden="true">
+              <div class="cl-crossfade-card">
+                <span class="cl-chip">近峰混血诞生中</span>
+                <div class="cl-crossfade-stack">
+                  <div class="cl-preview-frame" id="preview-birth-parent"></div>
+                  <div class="cl-preview-frame cl-birth-child" id="preview-birth-child"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 180px Mock Xiaohongshu Dual-Column Feed Stage (Hidden unless toggled) -->
+          <div id="duel-stage-feed" class="cl-feed-stage" style="display:none;">
+            <div class="cl-feed-phone">
+              <div class="cl-feed-header"><span>发现 · 180px 信息流点击实测</span><span class="mono">点击你第一眼想点开的封面</span></div>
+              <div class="cl-feed-grid" id="feed-grid-180"></div>
+            </div>
+          </div>
+
+          <!-- P2: 2x2 Quad PL Blind-Pick Stage (Hidden unless toggled) -->
+          <div id="duel-stage-quad" class="cl-quad-stage" style="display:none;"></div>
+
+          <div class="cl-duel-controls">
+            <button id="btn-pick-left" class="cl-btn cl-btn-primary">← 选左图 (A)</button>
+            <button id="btn-pick-both" class="cl-btn cl-btn-accent">↑ 两张都爱</button>
+            <button id="btn-hero-keep-color" class="cl-btn cl-btn-sky" title="喜欢配色不喜欢排版？点此固定这套色板，连刷 87 套空间排版 (W)">留色换排版 (W)</button>
+            <button id="btn-pick-tie" class="cl-btn cl-btn-ghost" title="两张难分伯仲 (T · Davidson平局)">T 差不多</button>
+            <button id="btn-pick-neither" class="cl-btn cl-btn-soft">↓ 都无感</button>
+            <button id="btn-pick-right" class="cl-btn cl-btn-primary">选右图 (B) →</button>
+            <button id="btn-undo" class="cl-btn cl-btn-ghost" title="精确撤销上一轮 (Z / Ctrl+Z)">Z 撤销</button>
+          </div>
+
+          <!-- Quick Local-Lock & Single-Gene Mutation Hotkey Strip (Q / W / E / Space) -->
+          <div class="cl-hotkey-bar">
+            <button id="btn-lock-arch-swap-pal" class="cl-mini-btn" title="锁定当前骨架，只换配色 (Q)">Q 锁骨架换色</button>
+            <button id="btn-lock-pal-swap-arch" class="cl-mini-btn" title="锁定当前配色，只换排版骨架 (W)">W 留色换排版</button>
+            <button id="btn-single-mutate" class="cl-mini-btn" title="保留主体，只突变 1 个基因对决 (E)">E 单基因微变</button>
+            <button id="btn-fav-space" class="cl-mini-btn" title="收藏左图并登记多峰原型 (Space)">Space 收藏原型</button>
+            <button id="btn-open-atlas-quick" class="cl-mini-btn" title="打开全部 87 套空间排版图鉴">浏览 87 套排版图鉴</button>
+            <button id="btn-open-synth-quick" class="cl-mini-btn cl-mini-sky" title="进入无限乐高排版合成器，18万+组合无限刷">打开无限合成器 (∞) →</button>
+            <button id="btn-quick-clear-lock" class="cl-mini-btn" style="display:none;">✕ 解除快捷锁定</button>
+          </div>
+        </section>
+
+        <!-- VIEW 1C: INFINITE PROCEDURAL LEGO LAYOUT SYNTHESIZER (184,320+ COMBINATIONS) -->
+        <section id="view-synth" class="cl-view">
+          <div class="cl-panel-head">
+            <div>
+              <h2>无限乐高排版合成器 · 184,320+ 空间组合 ∞</h2>
+              <p class="cl-sub">把空间切分（Voronoi / BSP / Treemap / 黄金格 / 拱门 / 斜切等 12 种算法）× 视线流向 × 装帧构造 × 色彩节奏 × 比例 × 装饰拆成 6 块乐高，可任意锁定单维无限衍生，与纯抽象/传图模式实时联动。</p>
+            </div>
+            <div class="cl-btn-row">
+              <button id="btn-synth-roll" class="cl-btn cl-btn-primary">换一批 12 套无限灵感 ∞</button>
+              <button id="btn-synth-pal-mode" class="cl-pill-btn" title="切换同色板纯比排版 vs 多样色板预览">统一套用当前配色</button>
+              <button id="btn-synth-unlock-all" class="cl-btn cl-btn-ghost">清空 6 维锁定</button>
+            </div>
+          </div>
+
+          <!-- 6-Axis Lego Builder Control Bench -->
+          <div class="cl-synth-bench" id="synth-bench">
+            <div class="cl-synth-slot" data-axis="partition">
+              <div class="cl-synth-slot-head"><span>1. 空间切分 (12)</span><button class="cl-lock-pill" data-synth-lock="partition" title="锁定/解锁空间切分算法">随机</button></div>
+              <select id="synth-partition" class="cl-select-sm"></select>
+            </div>
+            <div class="cl-synth-slot" data-axis="placement">
+              <div class="cl-synth-slot-head"><span>2. 视线流向 (8)</span><button class="cl-lock-pill" data-synth-lock="placement" title="锁定/解锁视线流向">随机</button></div>
+              <select id="synth-placement" class="cl-select-sm"></select>
+            </div>
+            <div class="cl-synth-slot" data-axis="frame">
+              <div class="cl-synth-slot-head"><span>3. 装帧构造 (8)</span><button class="cl-lock-pill" data-synth-lock="frame" title="锁定/解锁装帧构造">随机</button></div>
+              <select id="synth-frame" class="cl-select-sm"></select>
+            </div>
+            <div class="cl-synth-slot" data-axis="rhythm">
+              <div class="cl-synth-slot-head"><span>4. 色彩节奏 (6)</span><button class="cl-lock-pill" data-synth-lock="rhythm" title="锁定/解锁色彩节奏">随机</button></div>
+              <select id="synth-rhythm" class="cl-select-sm"></select>
+            </div>
+            <div class="cl-synth-slot" data-axis="scale">
+              <div class="cl-synth-slot-head"><span>5. 比例密度 (5)</span><button class="cl-lock-pill" data-synth-lock="scale" title="锁定/解锁比例密度">随机</button></div>
+              <select id="synth-scale" class="cl-select-sm"></select>
+            </div>
+            <div class="cl-synth-slot" data-axis="ornament">
+              <div class="cl-synth-slot-head"><span>6. 装饰语言 (8)</span><button class="cl-lock-pill" data-synth-lock="ornament" title="锁定/解锁装饰语言">随机</button></div>
+              <select id="synth-ornament" class="cl-select-sm"></select>
+            </div>
+          </div>
+
+          <div id="synth-grid" class="cl-atlas-grid"></div>
+        </section>
+
+        <!-- VIEW 1B: 87-LAYOUT SPATIAL TOPOLOGY ATLAS -->
+        <section id="view-atlas" class="cl-view">
+          <div class="cl-panel-head">
+            <div>
+              <h2>排版图鉴 · 87 套破格空间排版库</h2>
+              <p class="cl-sub">按 7 大空间拓扑或「私藏特调 20 套 / GitHub 破格 12 套」一键筛选实图预览；看中任意排版或配色，一键送入盲选进化或杂交台。</p>
+            </div>
+            <div class="cl-btn-row">
+              <button id="btn-atlas-pal-mode" class="cl-pill-btn" title="切换图鉴配色：统一套用当前盲选配色 vs 展示丰富样板配色">统一套用当前配色</button>
+              <button id="btn-atlas-lock-topo" class="cl-btn cl-btn-sky" style="display:none;">锁定当前筛选拓扑刷盲选</button>
+            </div>
+          </div>
+
+          <div id="atlas-filter-pills" class="cl-atlas-filters"></div>
+          <div id="atlas-grid" class="cl-atlas-grid"></div>
+        </section>
+
+        <!-- VIEW 2: SIGGRAPH 1D SEQUENTIAL LINE SEARCH SLIDER (Dual-Track + 9-Frame Filmstrip) -->
+        <section id="view-slider" class="cl-view">
+          <div class="cl-panel-head">
+            <div>
+              <h2>SIGGRAPH 一维连续审美微调滑块</h2>
+              <p class="cl-sub">默认「精修轨」锁死全部离散基因，沿后验最大不确定连续特征方向无跳变演进；切换「跨界轨」仅变 1 个离散基因并在中段丝滑淡化。</p>
+            </div>
+            <div class="cl-btn-row">
+              <div class="cl-aspect-pills" id="slider-track-pills">
+                <button class="cl-pill-btn active" data-track="refine">精修轨 (零跳变)</button>
+                <button class="cl-pill-btn" data-track="crossbreed">跨界轨 (单基因淡化)</button>
+              </div>
+              <button id="btn-slider-new" class="cl-btn cl-btn-ghost">换一段搜索线</button>
+            </div>
+          </div>
+
+          <div class="cl-slider-stage">
+            <div class="cl-slider-preview-wrap">
+              <div class="cl-slider-crossfade-box" id="slider-preview-stack">
+                <div class="cl-preview-frame cl-preview-lg" id="preview-slider"></div>
+                <div class="cl-preview-frame cl-preview-lg cl-slider-overlay" id="preview-slider-b" style="opacity:0; pointer-events:none;"></div>
+              </div>
+              <div id="caption-slider" class="cl-card-caption cl-center"></div>
+            </div>
+            <div class="cl-slider-controls">
+              <div class="cl-range-labels">
+                <span>0% · 当前最优冠军 (x+)</span>
+                <strong id="slider-pct-val" class="mono">50%</strong>
+                <span id="slider-end-label">100% · 最大不确定连续主轴</span>
+              </div>
+              <input id="input-sls-range" type="range" min="0" max="100" value="50" class="cl-range"/>
+              <!-- A3.2: 9-Frame Ghost Filmstrip (Exact K=9 Plackett-Luce Choice Set!) -->
+              <div id="slider-filmstrip" class="cl-filmstrip" aria-label="9帧幽灵胶片"></div>
+              <div class="cl-btn-row">
+                <button id="btn-slider-commit" class="cl-btn cl-btn-primary">锁定当前帧 (9选1精确更新)</button>
+                <button id="btn-slider-fav" class="cl-btn cl-btn-accent">★ 收藏此配方</button>
+                <button id="btn-slider-export" class="cl-btn cl-btn-soft">直出四尺寸 PNG</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: 0%..100% DUAL-GENOME FREE HYBRIDIZER -->
+        <section id="view-hybrid" class="cl-view">
+          <div class="cl-panel-head">
+            <div>
+              <h2>双图 0%～100% 自由杂交台</h2>
+              <p class="cl-sub">挑选任意两张母本（或粘贴 `--sref` 短码），在 OKLCH 色域与正交 5 层积木间实时无损混血（T=1.5 鼓励高级混血）。</p>
+            </div>
+            <button id="btn-hybrid-swap" class="cl-btn cl-btn-ghost">互换 A / B</button>
+          </div>
+
+          <div class="cl-hybrid-grid">
+            <div class="cl-hybrid-slot">
+              <div class="cl-slot-bar">
+                <strong>母本 A</strong>
+                <select id="hybrid-select-a" class="cl-select-sm"></select>
+              </div>
+              <div class="cl-preview-frame cl-preview-sm" id="preview-hybrid-a"></div>
+            </div>
+
+            <div class="cl-hybrid-center">
+              <div class="cl-slot-bar">
+                <strong>杂交子代</strong>
+                <span id="hybrid-pct-val" class="cl-chip mono">50%</span>
+              </div>
+              <div class="cl-preview-frame cl-preview-md" id="preview-hybrid-child"></div>
+              <div id="caption-hybrid" class="cl-card-caption cl-center"></div>
+              <input id="input-hybrid-range" type="range" min="0" max="100" value="50" class="cl-range"/>
+              <div class="cl-btn-row">
+                <button id="btn-hybrid-fav" class="cl-btn cl-btn-primary">★ 收藏子代</button>
+                <button id="btn-hybrid-sref" class="cl-btn cl-btn-soft">复制 --sref</button>
+                <button id="btn-hybrid-export" class="cl-btn cl-btn-accent">直出四尺寸 PNG</button>
+              </div>
+            </div>
+
+            <div class="cl-hybrid-slot">
+              <div class="cl-slot-bar">
+                <strong>母本 B</strong>
+                <select id="hybrid-select-b" class="cl-select-sm"></select>
+              </div>
+              <div class="cl-preview-frame cl-preview-sm" id="preview-hybrid-b"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: CHANNEL A LOCAL INSPIRATION BLIND-PICK & 12D SELF-CALIBRATED MOOD EXTRACTOR -->
+        <section id="view-inspiration" class="cl-view">
+          <div class="cl-panel-head">
+            <div>
+              <h2>通道 A · 本地灵感文件夹品味盲选（零上传 · 12 维全维度自标定）</h2>
+              <p class="cl-sub">挂载任意本地灵感海报目录，通过 TrueSkill 二选一筛出心头好；纯本地 96×96 OKLab + Sobel 提取全 12 维审美先验（强度 0.30）反哺原创封面。</p>
+            </div>
+          </div>
+
+          <div class="cl-insp-loader">
+            <div class="cl-insp-row" id="insp-server-row">
+              <input id="input-insp-dir" type="text" class="cl-input" placeholder="输入电脑本地图片目录，如 E:\参考海报 或 E:\故事\1\chooselove\out\qa_showcase"/>
+              <button id="btn-insp-scan" class="cl-btn cl-btn-primary">扫描本地目录</button>
+            </div>
+            <div class="cl-insp-row">
+              <label class="cl-btn cl-btn-soft cl-file-label">
+                从浏览器选择本地文件夹 / 多张图片（离线单文件可用）
+                <input id="input-insp-files" type="file" accept="image/*" multiple webkitdirectory hidden/>
+              </label>
+              <button id="btn-insp-inject" class="cl-btn cl-btn-accent" disabled>将 Top 12 维先验注入大脑 (0.30)</button>
+              <span id="insp-status" class="cl-muted-mono">尚未加载灵感图片</span>
+            </div>
+          </div>
+
+          <div id="insp-duel-area" class="cl-insp-duel" style="display:none;">
+            <div class="cl-insp-card" id="insp-left">
+              <img id="insp-img-left" alt="灵感左图"/>
+              <div class="cl-insp-cap" id="insp-cap-left"></div>
+            </div>
+            <div class="cl-duel-vs">VS</div>
+            <div class="cl-insp-card" id="insp-right">
+              <img id="insp-img-right" alt="灵感右图"/>
+              <div class="cl-insp-cap" id="insp-cap-right"></div>
+            </div>
+          </div>
+
+          <div id="insp-leaderboard" class="cl-insp-board"></div>
+        </section>
+
+        <!-- VIEW 5: PROFILES, FAVORITES, DESIGN.md & 4-SIZE @2X EXPORT -->
+        <section id="view-export" class="cl-view">
+          <div class="cl-export-grid">
+            <div class="cl-box">
+              <h3>独立品味档案管理（多套互不串味）</h3>
+              <div class="cl-insp-row" style="margin-top:10px;">
+                <input id="input-new-profile" type="text" class="cl-input" placeholder="新建档案名称（如：极简商业 / 硬核科技）"/>
+                <button id="btn-create-profile" class="cl-btn cl-btn-primary">新建档案</button>
+                <button id="btn-delete-profile" class="cl-btn cl-btn-ghost">删除当前</button>
+              </div>
+
+              <h4 style="margin-top:18px;">便携风格短码（--p 档案 / --sref 单图）</h4>
+              <textarea id="textarea-code" class="cl-textarea mono" rows="3" readonly></textarea>
+              <div class="cl-btn-row" style="margin-top:8px;">
+                <button id="btn-copy-p" class="cl-btn cl-btn-primary">复制 --p 品味档案码</button>
+                <button id="btn-copy-sref" class="cl-btn cl-btn-soft">复制代表 --sref 短码</button>
+                <button id="btn-download-json" class="cl-btn cl-btn-ghost">下载基因 JSON</button>
+              </div>
+
+              <div class="cl-insp-row" style="margin-top:12px;">
+                <input id="input-import-code" type="text" class="cl-input mono" placeholder="粘贴他人分享的 --p 或 --sref 短码导入"/>
+                <button id="btn-import-code" class="cl-btn cl-btn-accent">导入短码</button>
+              </div>
+
+              <h4 style="margin-top:18px;">AI 审美宪法 & Design Tokens</h4>
+              <div class="cl-btn-row" style="margin-top:8px;">
+                <button id="btn-gen-design-md" class="cl-btn cl-btn-primary">生成并复制 DESIGN.md</button>
+                <button id="btn-download-design-md" class="cl-btn cl-btn-soft">下载 DESIGN.md</button>
+                <button id="btn-copy-tokens" class="cl-btn cl-btn-ghost">复制 CSS Design Tokens</button>
+              </div>
+              <pre id="pre-design-md" class="cl-code-preview mono"></pre>
+            </div>
+
+            <div class="cl-box">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h3>精选收藏与四尺寸 @2x 无损直出</h3>
+                <span id="export-status" class="cl-muted-mono"></span>
+              </div>
+              <div id="export-result-links" class="cl-export-links"></div>
+              <div id="favorites-vault" class="cl-vault-grid"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- COLLAPSIBLE GEEK X-RAY DRAWER (Hidden by default for pure immersion!) -->
+      <aside id="xray-drawer" class="cl-xray" aria-hidden="true">
+        <div class="cl-xray-section">
+          <div class="cl-xray-head">
+            <h4>12 维审美潜空间雷达</h4>
+            <button id="btn-reset-weights" class="cl-mini-btn">重置权重</button>
+          </div>
+          <div id="xray-radar" class="cl-radar-wrap"></div>
+          <div id="xray-bars" class="cl-bars"></div>
+        </div>
+
+        <div class="cl-xray-section">
+          <h4>贝叶斯诊断面板</h4>
+          <div id="xray-diag" class="cl-diag-grid mono"></div>
+        </div>
+
+        <div class="cl-xray-section">
+          <div class="cl-xray-head">
+            <h4>探索度（Thompson 温度）</h4>
+            <span id="xray-explore-val" class="mono">0.55</span>
+          </div>
+          <input id="input-explore" type="range" min="5" max="100" value="55" class="cl-range"/>
+        </div>
+
+        <div class="cl-xray-section">
+          <h4>流派与基因锁定 / 拉黑</h4>
+          <div class="cl-field-grid">
+            <label>锁定流派
+              <select id="lock-archetype" class="cl-select-sm"></select>
+            </label>
+            <label>锁定空间拓扑
+              <select id="lock-topology" class="cl-select-sm"></select>
+            </label>
+            <label>锁定家族
+              <select id="lock-family" class="cl-select-sm"></select>
+            </label>
+            <label>锁定材质
+              <select id="lock-skin" class="cl-select-sm"></select>
+            </label>
+            <label>锁定色系
+              <select id="lock-collection" class="cl-select-sm"></select>
+            </label>
+          </div>
+          <div class="cl-btn-row" style="margin-top:8px;">
+            <button id="btn-block-left" class="cl-mini-btn">拉黑左图流派</button>
+            <button id="btn-block-right" class="cl-mini-btn">拉黑右图流派</button>
+            <button id="btn-clear-constraints" class="cl-mini-btn">清空限制</button>
+          </div>
+        </div>
+
+        <div class="cl-xray-section">
+          <h4>真实封面文案实时试衣</h4>
+          <select id="copy-preset-select" class="cl-select-sm" style="width:100%; margin-bottom:8px;"></select>
+          <div class="cl-copy-fields">
+            <input id="copy-brand" class="cl-input-sm" placeholder="顶部品牌/项目名"/>
+            <input id="copy-title" class="cl-input-sm" placeholder="封面核心大标题 (可用 | 手动分轻重)"/>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <input id="copy-bignum" class="cl-input-sm" placeholder="核心数字 (46%)"/>
+              <input id="copy-tag" class="cl-input-sm" placeholder="右上标签"/>
+            </div>
+            <input id="copy-subline" class="cl-input-sm" placeholder="副标/钩子短句"/>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div id="toast" class="cl-toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="/ui/app.mjs"></script>
+</body>
+</html>

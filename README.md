@@ -1,0 +1,133 @@
+# ChooseLove v1.0 · 选出你热爱的视觉审美
+
+> **本地零 Token 消耗、零第三方依赖、零版权风险的视觉审美进化与无限排版工作室**  
+> Local zero-token visual aesthetic evolution console & parametric layout studio — pick what you love across 87 handcrafted archetypes + a 6-axis infinite procedural layout synthesizer (`184,320+` structures × 36 continuous variants), converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
+
+[![Version](https://img.shields.io/badge/Version-1.0.0-blue.svg)](#)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/Node-%3E%3D20-green.svg)](https://nodejs.org/)
+[![Dependencies](https://img.shields.io/badge/Runtime%20Dependencies-0-brightgreen.svg)](#)
+
+---
+
+## 为什么做 ChooseLove？
+
+创作者做封面、海报与视觉风格常卡在三件事上：
+1. **脑海里说不清想要什么风格**，写一堆 Prompt 抽盲盒既费钱又跑偏；
+2. **模板库永远不够用**，看腻了固定框格，且模板内容绑死营销文案会限制表达；
+3. **AI 生图中文容易崩字、难控小红书/B站/抖音防裁切安全区、还怕隐性版权雷**。
+
+**ChooseLove v1.0** 把「审美盲选 + 内容解放 + 无限程序化排版引擎」完整搬到本机浏览器里：
+- **连刷 100～500 轮 0 大模型 Token 消耗**：统一选择集贝叶斯大脑（Laplace MAP 重拟合 + RBF 多峰 + 稀疏残差），单轮耗时 `< 3 ms`；
+- **100% 矢量 + 免费商用开源字体**：严禁中文伪斜体（`font-synthesis: none` + `palt/kern`）、零 Emoji 豆腐块、全站零进度条、180px 手机双列缩略图可读性达标；
+- **收敛即资产**：一键导出 `--p` 个人品味档案短码、`--sref` 单图配方、含 3 层同色相 AO 阴影的 CSS Design Tokens、给 AI 直接可读的 **`DESIGN.md` 审美宪法**，以及四尺寸 `@2x` 无损 PNG。
+
+---
+
+## 核心特性（v1.0.0）
+
+### 1. 87 套原创手工艺骨架 + 6 维无限程序化排版合成器（`184,320+` 结构组合）
+- **87 套原创手工骨架（`core/archetypes/`）**：涵盖 10 大宏观构图语法、12 套国际经典海报大师骨架与 20 套原创签名骨架，自带「排版图鉴」一览与 `W` 键「留色换排版」。
+- **6 维乐高无限排版合成器（`core/layout_synthesizer.mjs`）**：
+  - 6 条正交构图轴：**几何空间分割（16 种，含真 Sutherland-Hodgman Voronoi 细胞、BSP 蒙德里安、Squarified Treemap、黄金螺旋、瑞士网格等）× 标题编排（12）× 焦点视觉槽（10）× 构图重心（4）× 画面张力（4）× 装饰节奏（6）** = **`184,320` 种骨架结构** × 36 组连续参数微调。
+  - 支持固定维度抽卡、12 格随机瀑布流、两张无限排版自由乐高杂交，以及盲选页 `87经典 / 混合无限∞ / 纯无限∞` 无缝切换。
+
+### 2. 全题材内容解放万能画布（`core/content_modes.mjs`）
+- 彻底打破“只能做工具测评封面”的限制，全局表达栏一键切换 **6 大内容模式**（默认 **`纯视觉无文案`**，零营销字、12 枚纯数学矢量图腾与抽象排版节奏条）：
+  - `纯视觉无文案` / `散文诗意` / `生活Vlog` / `我的照片/作品` / `工具测评` / `自由留白`
+- 支持本地拖拽或 `Ctrl+V` 粘贴任意图片作为全出血/局部画面主角，离线自动提取 **OKLCH 4 色阶专属调色板**。
+
+### 3. 五层正交参数化视觉与色彩科学
+- **9 大正交灵魂材质皮肤（`core/rough_riso.mjs`）**：`matte-clean`、衍射烫印 `holo-foil`、真折射 `liquid-glass`、`riso-print`、`rough-sketch`、`crt-glitch`、`sunlit-blinds`、`clay-soft`、`aqua-watercolor`。
+- **55+ 种纯数学矢量生成艺术层 + 开放 `plugins/` 插件槽（`core/generative_art.mjs`）**。
+- **1,633+ 组离线殿堂色库 + 伊顿数量和谐 + Print/Pop 双轨 + 纸雕 3 层 AO 阴影（`core/color_engine.mjs`）**：180px 字号自适应 APCA/WCAG 对比度自动兜底。
+- **5 轴软审美和谐先验（`core/harmony.mjs`）** 与 **6 大免费商用开源字体（`core/typography.mjs`）**。
+
+### 4. 统一贝叶斯进化大脑（`core/evolution.mjs`）
+- **统一 Plackett-Luce / 空选项似然 + 严格正定分块 Laplace MAP 重拟合**：支持二选一、`both`/`neither`、Davidson 平局、`2×2` 四图快刷与 1D 9 帧精修/跨界双轨滑块。
+- **多峰不坍缩 + 拓扑/单品稀疏残差**：支持 `arch:` / `topo:` / `skin:` / `art:` / `pal:` / `font:` 细粒度偏好记忆，同时具备双保险概念漂移检测与 `Z` 键无损撤销。
+- **通道 A 87×12 岭回归自标定视觉分析器（`core/inspiration_analyzer.mjs`）**：扫描本地参考图自动生成品味先验。
+
+---
+
+## 快速开始（双形态运行）
+
+### 形态 1：本地完整服务模式（推荐，需 Node.js >= 20，0 `npm install`）
+```bash
+# Windows 直接双击：
+启动ChooseLove.bat
+
+# 或命令行启动：
+node server.mjs --port=4173
+```
+浏览器打开 `http://127.0.0.1:4173`，解锁本地灵感目录扫描、多套 `--p` 档案落盘 `data/profiles/`、`plugins/` 热加载与四尺寸 `@2x` 无损 PNG 一键直出。
+
+### 形态 2：零安装单文件离线版（无 Node.js 也能直接玩）
+```bash
+npm run build
+# 生成 dist/chooselove-standalone.html，双击离线打开即玩！
+```
+
+### 快捷键（盲选进化页）
+| 快捷键 | 动作 |
+| :---: | :--- |
+| `←` / `A` | 选左图 |
+| `→` / `B` | 选右图 |
+| `↑` | **两张都爱**（近峰混血 / 远峰登记双峰） |
+| `↓` | **两张都无感**（空选项 $\emptyset$ 胜出，立即切换全新方向） |
+| `T` | **差不多（Davidson 平局）** |
+| `Z` / `Ctrl+Z` | **精确撤销上一轮**（弹出观测并无损重拟合） |
+| `Q` | 留版换色（锁定当前骨架，只换配色） |
+| `W` | **留色换排版**（锁定当前配色，跨拓扑换骨架） |
+| `E` | 保留主体，只突变 1 个基因微调 |
+| `1` / `2` / `3` / `4` | 在 `2×2` 四图快刷模式下直接选中对应象限 |
+| `Space` | 收藏当前左图并登记多峰原型 |
+
+---
+
+## 常用脚本
+
+```bash
+npm test                       # 运行全量自动化测试（12 项核心/渲染/合成器/贝叶斯回归）
+npm run build                  # 打包零依赖离线单文件 -> dist/chooselove-standalone.html
+npm run export -- --showcase   # 渲染四尺寸 @2x PNG + 180px 手机双列缩略图检验表
+npm run fetch-palettes         # 重新打包 1,633+ 离线色库 -> data/palettes_bundle.json & .mjs
+npm run calibrate-channel-a    # 使用本地 Chrome 重新自标定通道 A 87x12 岭回归权重矩阵
+```
+
+---
+
+## 开放式插件开发指南（`plugins/`）
+
+在 `plugins/` 目录新建任意 `.mjs` 文件并导出 `artPlugin`，刷新即自动加入进化基因池（示例见 `plugins/example_custom_art.mjs`）：
+
+```js
+export const artPlugin = {
+  id: 'plugin-my-pattern',
+  name: '我的自定义数学底纹',
+  group: 'plugin',
+  isPlugin: true,
+  traits: { geometric: 0.85, symmetry: 0.9 },
+  render({ w, h, seed, uid, palette, opacity, rng }) {
+    return `<circle cx="${w / 2}" cy="${h / 2}" r="140" stroke="${palette.accent1}" stroke-width="2" stroke-opacity="${opacity}"/>`;
+  },
+};
+```
+
+---
+
+## 开源致谢（Acknowledgements）
+
+ChooseLove 保持运行期零第三方依赖，所有核心渲染与算法均为纯原生原创实现；其色板数据、数学灵感与设计语言致敬以下优秀开源项目与研究者（完整清单 65+）：
+
+- **色彩库与色彩科学**：`mattdesl/dictionary-of-colour-combinations`（和田三造 348）、`Experience-Monks/nice-color-palettes`、`lanqy/chinese-colors`、`ewenme/ghibli`、`karthik/wesanderson`、`dracula/dracula-theme`、`catppuccin/catppuccin`、`altercation/solarized`、`morhetz/gruvbox`、`nordtheme/nord`、`rebelot/kanagawa.nvim`、`yeun/open-color`、`sainnhe/everforest`、`kepano/flexoki`、`rose-pine/rose-pine-theme`、`saadeghi/daisyui`、`meodai/poline`、`meodai/pro-color-harmonies`、`gka/chroma.js`
+- **偏好学习与通道 A 分析**：`yuki-koyama/sequential-line-search`（SIGGRAPH 2017）、`yuki-koyama/sequential-gallery`、`sergiomrebelo/evo-poster`、`QuentinWach/image-ranker`、`node-vibrant/node-vibrant`、`lokesh/color-thief`
+- **设计系统、复古 UI 与特效灵感**：`excalidraw/excalidraw`、`shadcn-ui/ui`、`carbon-app/carbon`、`magicuidesign/magicui`、`nostalgic-css/NES.css`、`jdan/98.css`、`sakofchit/system.css`、`vinibiavatti1/TuiCss`、`propjockey/augmented-ui`、`simeydotme/pokemon-cards-css`、`ybouane/liquidglass`、`rough-stuff/rough`、`rough-stuff/rough-notation`、`antiboredom/p5.riso`、`GFXfly/svg-stamp-geometry`、`LingDong-/shan-shui-inf`
+- **生成艺术与数学物理**：`qrohlf/trianglify`、`btmills/geopattern`、`Shpigford/dither`、`evoluteur/sashiko-maker`、`evoluteur/kumiko-maker`、`evoluteur/islamic-patterns`、`evoluteur/labyrinth-maker`、`prabinpebam/guilloche`、`apaleyes/penrose-tiling`、`dmackinnon1/chladni`、`dni/phyllotaxis-svg-generator`、`doersino/cellular-automata-posters`
+- **免费商用开源字体与中文排版**：`adobe-fonts/source-han-sans`、`adobe-fonts/source-han-serif`、`atelier-anchor/smiley-sans`、`lxgw/LxgwWenKai`、`subframe7536/maple-font`、`vercel/geist-font`、`vinta/pangu.js`
+
+---
+
+## License
+
+[MIT](./LICENSE) © ChooseLove Contributors
