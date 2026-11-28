@@ -32,8 +32,8 @@ function isExecutableFile(p) {
   }
 }
 
-function findInPath(names) {
-  const pathEnv = process.env.PATH || '';
+function findInPath(names, env = process.env) {
+  const pathEnv = env?.PATH || '';
   const dirs = pathEnv.split(path.delimiter).filter(Boolean);
   for (const name of names) {
     for (const dir of dirs) {
@@ -74,7 +74,7 @@ export function findSystemChromiumExecutable(env = process.env, platform = proce
     for (const c of candidates) {
       if (isExecutableFile(c.p)) return { executablePath: c.p, kind: c.kind };
     }
-    const viaPath = findInPath(['chrome.exe', 'msedge.exe', 'chromium.exe']);
+    const viaPath = findInPath(['chrome.exe', 'msedge.exe', 'chromium.exe'], env);
     if (viaPath) return { executablePath: viaPath, kind: 'path' };
     return null;
   }
@@ -89,33 +89,34 @@ export function findSystemChromiumExecutable(env = process.env, platform = proce
     for (const c of candidates) {
       if (isExecutableFile(c.p)) return { executablePath: c.p, kind: c.kind };
     }
-    const viaPath = findInPath(['google-chrome', 'chromium', 'microsoft-edge']);
+    const viaPath = findInPath(['google-chrome', 'chromium', 'microsoft-edge'], env);
     if (viaPath) return { executablePath: viaPath, kind: 'path' };
     return null;
   }
 
-  // Linux / POSIX
-  const linuxNames = [
-    'google-chrome',
-    'google-chrome-stable',
-    'chromium',
-    'chromium-browser',
-    'microsoft-edge',
-    'microsoft-edge-stable',
-  ];
-  const viaPath = findInPath(linuxNames);
-  if (viaPath) return { executablePath: viaPath, kind: 'path' };
+  if (platform === 'linux') {
+    const linuxNames = [
+      'google-chrome',
+      'google-chrome-stable',
+      'chromium',
+      'chromium-browser',
+      'microsoft-edge',
+      'microsoft-edge-stable',
+    ];
+    const viaPath = findInPath(linuxNames, env);
+    if (viaPath) return { executablePath: viaPath, kind: 'path' };
 
-  const fixedLinux = [
-    '/usr/bin/google-chrome',
-    '/usr/bin/google-chrome-stable',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-    '/snap/bin/chromium',
-    '/usr/bin/microsoft-edge',
-  ];
-  for (const p of fixedLinux) {
-    if (isExecutableFile(p)) return { executablePath: p, kind: 'linux' };
+    const fixedLinux = [
+      '/usr/bin/google-chrome',
+      '/usr/bin/google-chrome-stable',
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/snap/bin/chromium',
+      '/usr/bin/microsoft-edge',
+    ];
+    for (const p of fixedLinux) {
+      if (isExecutableFile(p)) return { executablePath: p, kind: 'linux' };
+    }
   }
   return null;
 }
