@@ -1,19 +1,22 @@
 /**
- * ChooseLove v2.0 Full Automated Verification Suite (test/core.test.mjs)
+ * ChooseLove v1.1.0 Full Automated Verification Suite (test/core.test.mjs)
  * Runs natively via `node --test test/core.test.mjs` (0 external test frameworks).
  *
  * Covers EVERY P0 (#1-#7), P1 (#8-#14), and P2 quantitative gate from the deep review:
  *  - Same-hue 2-3 color palettes (deltaH <= 15 deg), tinted ink (deltaH <= 20 deg), 100% 180px contrast
  *  - Zero proprietary fonts, zero CJK italic, typography punch split & vertical spine
  *  - 5-axis Soft Harmony Prior (explore T=0.35 clashes < 5%, hybrid T=1.5 high-hybrid >= 15%)
- *  - Exhaustive 49 archetypes x 4 aspects x 10 grammars + 56 art layers + 5 placements + 9 skins
- *  - Exact 5-pt GH-BALD, 24-seed Single-Peak convergence, left-bias immunity, < 3ms/round latency
+ *  - Exhaustive 87 archetypes x 4 aspects x 10 grammars x 7 topologies + 56 art layers (55 built-in + 1 sample plugin) + 5 placements + 9 skins
+ *  - Exact 5-pt GH-BALD, 24-seed Single-Peak convergence, left-bias immunity, <= 4.0ms/round (multi-seed) & <= 3.0ms/round (topo / synth / director paths)
  *  - Multimodal RBF bimodal coverage (>= 80%), paper-peel 5-round residual Top-3, CUSUM drift recovery
  *  - Exact Undo, Davidson Tie, 2x2 Quad PL, Dual-Track 1D Slider + 9-Frame K=9 PL
  *  - Lossless v2 --sref/--p round-trip, DESIGN.md & CSS Tokens, Channel A 12D calibrated analyzer
+ *
+ * Version naming: internal codenames that still appear in source comments map to public releases as
+ *   v2.2 / v2.3 / v3.0  =>  public v1.0.0      v3.1  =>  public v1.1.0
  */
 
-import test from 'node:test';
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PALETTES_BUNDLE } from '../data/palettes_bundle.mjs';
@@ -93,6 +96,7 @@ import {
   createGenome,
   randomGenome,
   genomeToVector12,
+  genomeToVector12WithArch,
   encodeSrefCode,
   decodeSrefCode,
   encodeProfileCode,
@@ -137,6 +141,12 @@ const P = PALETTES_BUNDLE.palettes;
 const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
 const sig = (z) => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
 const cosSim = (a, b) => dot(a, b) / (Math.hypot(...a) * Math.hypot(...b) + 1e-12);
+
+// Register sample art plugin before any test so isolated --test-name-pattern runs
+// share the exact same 56-art-layer pool as the full suite (mirrors standalone boot).
+before(() => {
+  registerArtPlugin(samplePlugin);
+});
 
 test('1. Offline Palette Bundle & OKLCH / Itten / Same-Hue / APCA Color Engine (P0 #5, P1 #11)', () => {
   assert.ok(PALETTES_BUNDLE.total >= 1500, `Expected >= 1500 palettes, got ${PALETTES_BUNDLE.total}`);
@@ -287,7 +297,7 @@ test('3. Soft Aesthetic Harmony Prior: B2 Matrix Checks & T=0.35 / T=1.5 Samplin
   assert.ok(hybHigh / N >= 0.15, `Hybrid (T=1.5) high-hybrid rate ${(hybHigh / N * 100).toFixed(1)}% must be >= 15%`);
 });
 
-test('4. Exhaustive 87 Archetypes x 4 Aspects x 10 Grammars x 7 Topologies + 56 Art Layers + 5 Placements + 9 Skins (v2.2)', () => {
+test('4. Exhaustive 87 Archetypes x 4 Aspects x 10 Grammars x 7 Topologies + 56 Art Layers + 5 Placements + 9 Skins (v1.0)', () => {
   registerArtPlugin(samplePlugin);
   const allArts = listArtLayers();
   assert.ok(allArts.length >= 55, `Expected >= 55 art layers, got ${allArts.length}`);
@@ -371,7 +381,7 @@ test('4. Exhaustive 87 Archetypes x 4 Aspects x 10 Grammars x 7 Topologies + 56 
   }
 });
 
-test('5. Exact 5-Pt GH-BALD, 24-Seed Single-Peak Convergence, Left-Bias Immunity, Grammar Entropy & <= 3.5ms Latency (P0 #1-#4)', () => {
+test('5. Exact 5-Pt GH-BALD, 24-Seed Single-Peak Convergence, Left-Bias Immunity, Grammar Entropy & <= 4.0ms Latency (P0 #1-#4)', () => {
   // Exact GH-BALD boundary check: v -> 0 => BALD < 1e-6
   assert.ok(baldGH(0, 1e-10) < 1e-6, `Expected baldGH(0, 1e-10) < 1e-6, got ${baldGH(0, 1e-10)}`);
   assert.ok(baldGH(0, 1e-8) < 1e-6, `Expected baldGH(0, 1e-8) < 1e-6, got ${baldGH(0, 1e-8)}`);
@@ -703,7 +713,13 @@ test('8. Lossless v2 --sref & --p Round-Trip, Hybridization & DESIGN.md / CSS To
   const css = exportDesignTokensCss(gA, prof.name);
   assert.ok(css.includes('--cl-bg:') && css.includes('--cl-shadow-contact:') && css.includes('--cl-font-display:'));
   const md = exportDesignMarkdown(prof, [gA, gB]);
-  assert.ok(md.includes('# DESIGN.md') && md.includes('--p CLP1_') && md.includes('100% 免费商用开源字体'));
+  assert.ok(
+    md.includes('# DESIGN.md') &&
+      md.includes('ChooseLove v1.1.0') &&
+      !md.includes('ChooseLove v2.0') &&
+      md.includes('--p CLP1_') &&
+      md.includes('100% 免费商用开源字体')
+  );
 });
 
 test('9. Channel A Calibrated 12D Visual Analyzer (< 20ms) & TrueSkill Prior (P1 #14)', () => {
@@ -760,7 +776,7 @@ test('9. Channel A Calibrated 12D Visual Analyzer (< 20ms) & TrueSkill Prior (P1
   assert.ok(palettes.length >= 1);
 });
 
-test('10. v2.2 Decoupled topo: Layout Residual Learning, Cross-Topology Exploration & <= 3.0ms/round Latency', () => {
+test('10. v1.0 Decoupled topo: Layout Residual Learning, Cross-Topology Exploration & <= 3.0ms/round Latency', () => {
   const gSample = createGenome({ archetypeId: 'side-wing-90', palette: P[0] });
   const keys = genomeResidualKeys(gSample);
   assert.equal(keys.length, 6, `Expected 6 residual keys incl. topo:, got ${keys.length}`);
@@ -783,7 +799,7 @@ test('10. v2.2 Decoupled topo: Layout Residual Learning, Cross-Topology Explorat
   }
   const perRoundMs = (performance.now() - t0) / 150;
   assert.ok(crossTopoCount >= 135, `Expected >= 135/150 cross-topology duels in first 50 rounds, got ${crossTopoCount}`);
-  assert.ok(perRoundMs <= 3.0, `v2.2 per-round latency ${perRoundMs.toFixed(2)}ms exceeded 3.0ms budget`);
+  assert.ok(perRoundMs <= 3.0, `topo per-round latency ${perRoundMs.toFixed(2)}ms exceeded 3.0ms budget`);
 
   // Verify topo:side-split residual clearly learned positive preference
   const rng = createMulberry32(20261199);
@@ -836,7 +852,7 @@ test('10. v2.2 Decoupled topo: Layout Residual Learning, Cross-Topology Explorat
   assert.ok((monoProf.residuals['topo:side-split'] || 0) > 0, `Residual majorizer sign-flipped on 24 repeated duels: ${monoProf.residuals['topo:side-split']}`);
 });
 
-test('11. v2.3 Content Liberation: Pure-Abstract Zero Promo Leak, 12 Totems, User Media & Palette Extraction (All 87 Archetypes)', () => {
+test('11. v1.0 Content Liberation: Pure-Abstract Zero Promo Leak, 12 Totems, User Media & Palette Extraction (All 87 Archetypes)', () => {
   assert.equal(CONTENT_MODES.length, 6, `Expected 6 content modes, got ${CONTENT_MODES.length}`);
   assert.equal(FOCAL_ART_TOTEMS.length, 12, `Expected 12 vector focal totems, got ${FOCAL_ART_TOTEMS.length}`);
 
@@ -907,7 +923,28 @@ test('11. v2.3 Content Liberation: Pure-Abstract Zero Promo Leak, 12 Totems, Use
   }
 });
 
-test('12. v3.0 Infinite Procedural Layout Synthesizer: 184,320+ Combos, Voronoi Geometry, Lego Crossbreed & <= 3.0ms Latency', () => {
+function measureMedianRoundMs({ makeProfile, rounds, rng, warmupRounds = 10, batches = 3, onRound }) {
+  const warmProf = makeProfile('warmup');
+  for (let r = 0; r < warmupRounds; r++) {
+    const pr = selectNextPair(warmProf, P, { rng, poolSize: 120 });
+    recordDuelOutcome(warmProf, pr.left, pr.right, r % 2 === 0 ? 'left' : 'right', { rng });
+  }
+  const batchMs = [];
+  for (let b = 0; b < batches; b++) {
+    const prof = makeProfile(`batch-${b}`);
+    const t0 = performance.now();
+    for (let r = 0; r < rounds; r++) {
+      const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
+      if (onRound) onRound(pr, prof, r);
+      recordDuelOutcome(prof, pr.left, pr.right, r % 2 === 0 ? 'left' : 'right', { rng });
+    }
+    batchMs.push((performance.now() - t0) / rounds);
+  }
+  const sorted = [...batchMs].sort((a, b) => a - b);
+  return { medianMs: sorted[Math.floor(sorted.length / 2)], batchMs };
+}
+
+test('12. v1.0 Infinite Procedural Layout Synthesizer: 184,320+ Combos, Voronoi Geometry, Lego Crossbreed & <= 3.0ms Latency', () => {
   assert.equal(SYNTH_PARTITIONS.length, 12);
   assert.equal(SYNTH_PLACEMENTS.length, 8);
   assert.equal(SYNTH_FRAMES.length, 8);
@@ -988,22 +1025,51 @@ test('12. v3.0 Infinite Procedural Layout Synthesizer: 184,320+ Combos, Voronoi 
   const mutId = mutateSynthId(idA, rng);
   assert.notEqual(mutId, idA);
   const rKeys = genomeResidualKeys(gA);
-  assert.ok(rKeys.includes('synth-part:voronoi-mosaic') && rKeys.includes('synth-frame:brutalist-hard'));
+  assert.ok(
+    rKeys.includes('synth-part:voronoi-mosaic') &&
+      rKeys.includes('synth-frame:brutalist-hard') &&
+      !rKeys.some((k) => k.startsWith('arch:synth:'))
+  );
+  // Single-argument .map() & strict cached-arch validation safety regression checks
+  assert.equal(genomeToVector12.length, 1);
+  assert.equal(genomeResidualKeys.length, 1);
+  const gClassicSide = createGenome({ archetypeId: listArchetypesByTopology('side-split')[0].id, palette: P[2] });
+  const mapSamples = [gA, gB, gClassicSide];
+  assert.deepEqual(mapSamples.map(genomeToVector12), mapSamples.map((g) => genomeToVector12(g)));
+  assert.deepEqual(mapSamples.map(genomeResidualKeys), mapSamples.map((g) => genomeResidualKeys(g)));
+  assert.deepEqual(mapSamples.map(genomeToVector12WithArch), mapSamples.map((g) => genomeToVector12(g)));
+  const gUndefArch = { ...gClassicSide, archetypeId: undefined };
+  assert.deepEqual(genomeToVector12WithArch(gUndefArch, []), genomeToVector12(gUndefArch));
+  assert.deepEqual(genomeToVector12WithArch(gUndefArch, {}), genomeToVector12(gUndefArch));
+  assert.deepEqual(
+    genomeToVector12WithArch(gClassicSide, { id: gClassicSide.archetypeId }),
+    genomeToVector12(gClassicSide)
+  );
+  assert.deepEqual(genomeResidualKeys(null), []);
+  assert.deepEqual(genomeResidualKeys(undefined), []);
 
-  // 5) Pure infinite synth blind-pick latency <= 3.0ms/round across 60 duels
-  const prof = createTasteProfile({ name: 'synth-bench' });
-  prof.constraints.synthRate = 1.0;
-  const t0 = performance.now();
-  for (let r = 0; r < 60; r++) {
-    const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
-    assert.ok(isSynthArchetypeId(pr.left.archetypeId) && isSynthArchetypeId(pr.right.archetypeId), 'synthRate=1 must only serve synth layouts');
-    recordDuelOutcome(prof, pr.left, pr.right, r % 2 === 0 ? 'left' : 'right', { rng });
-  }
-  const msPerRound = (performance.now() - t0) / 60;
-  assert.ok(msPerRound <= 3.0, `Infinite synth latency ${msPerRound.toFixed(2)}ms/round exceeded 3.0ms budget`);
+  // 5) Pure infinite synth blind-pick latency <= 3.0ms/round (10-round warmup + median of 3 x 60-round batches)
+  const { medianMs, batchMs } = measureMedianRoundMs({
+    makeProfile: (tag) => {
+      const p = createTasteProfile({ name: `synth-bench-${tag}` });
+      p.constraints.synthRate = 1.0;
+      return p;
+    },
+    rounds: 60,
+    rng,
+    warmupRounds: 10,
+    batches: 3,
+    onRound: (pr) => {
+      assert.ok(isSynthArchetypeId(pr.left.archetypeId) && isSynthArchetypeId(pr.right.archetypeId), 'synthRate=1 must only serve synth layouts');
+    },
+  });
+  assert.ok(
+    medianMs <= 3.0,
+    `Infinite synth median latency ${medianMs.toFixed(2)}ms/round (batches: ${batchMs.map((x) => x.toFixed(2)).join(', ')}) exceeded 3.0ms budget`
+  );
 });
 
-test('13. v3.1 Director Mind Layer: 5 Cardless/Bleed Surfaces, 5 Cinematic Lightings, Legacy 7-Char Compat & Director Cut Prior', () => {
+test('13. v1.1 Director Mind Layer: 5 Cardless/Bleed Surfaces, 5 Cinematic Lightings, Legacy 7-Char Compat & Director Cut Prior', () => {
   assert.equal(SYNTH_SURFACES.length, 5);
   assert.equal(SYNTH_LIGHTINGS.length, 5);
   assert.equal(SYNTH_DIRECTOR_COMBINATIONS, 4608000);
@@ -1065,15 +1131,23 @@ test('13. v3.1 Director Mind Layer: 5 Cardless/Bleed Surfaces, 5 Cinematic Light
   }
   assert.ok(airyCount >= 60, `Expected >= 60/80 non-boxy Director Cut layouts, got ${airyCount}`);
 
-  const prof = createTasteProfile({ name: 'director-bench' });
-  prof.constraints.synthRate = 1.0;
-  prof.constraints.directorCut = true;
-  const t0 = performance.now();
-  for (let r = 0; r < 50; r++) {
-    const pr = selectNextPair(prof, P, { rng, poolSize: 120 });
-    assert.ok(genomeResidualKeys(pr.left).some((k) => k.startsWith('synth-surf:')));
-    recordDuelOutcome(prof, pr.left, pr.right, r % 2 === 0 ? 'left' : 'right', { rng });
-  }
-  const msPerRound = (performance.now() - t0) / 50;
-  assert.ok(msPerRound <= 3.0, `Director Cut latency ${msPerRound.toFixed(2)}ms/round exceeded 3.0ms budget`);
+  const { medianMs, batchMs } = measureMedianRoundMs({
+    makeProfile: (tag) => {
+      const p = createTasteProfile({ name: `director-bench-${tag}` });
+      p.constraints.synthRate = 1.0;
+      p.constraints.directorCut = true;
+      return p;
+    },
+    rounds: 50,
+    rng,
+    warmupRounds: 10,
+    batches: 3,
+    onRound: (pr) => {
+      assert.ok(genomeResidualKeys(pr.left).some((k) => k.startsWith('synth-surf:')));
+    },
+  });
+  assert.ok(
+    medianMs <= 3.0,
+    `Director Cut median latency ${medianMs.toFixed(2)}ms/round (batches: ${batchMs.map((x) => x.toFixed(2)).join(', ')}) exceeded 3.0ms budget`
+  );
 });

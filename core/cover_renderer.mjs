@@ -3,10 +3,10 @@
  *
  * Pure ES Module (0 DOM, 0 dependencies):
  * Composes all 5 orthogonal layers into crisp, zero-overlap, 100% open-source-font HTML+SVG:
- *   Layer 1: 44 Handcrafted Original Archetypes (core/archetypes/)
+ *   Layer 1: 87 Handcrafted Original Archetypes (core/archetypes/) + 8-Axis Infinite Layout Synthesizer (core/layout_synthesizer.mjs)
  *   Layer 2: 9 Orthogonal Soul Material Skins (core/rough_riso.mjs)
- *   Layer 3: 55+ Pure-Math SVG Generative Art Layers + Plugins (core/generative_art.mjs)
- *   Layer 4: 1,633+ Offline Palettes + Poline + OKLCH + Dual APCA/WCAG Locker (core/color_engine.mjs)
+ *   Layer 3: 55 Built-In Pure-Math SVG Generative Art Layers + Plugins (core/generative_art.mjs)
+ *   Layer 4: 1,633 Offline Palettes + Poline + OKLCH + Dual APCA/WCAG Locker (core/color_engine.mjs)
  *   Layer 5: 6 Open-Source Font Personalities + Pangu Spacing + 5 Experimental Typo Modes (core/typography.mjs)
  *
  * Supports:

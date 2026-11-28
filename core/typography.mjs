@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.0 Typography & CJK Micro-Craft Layout Engine (core/typography.mjs)
+ * ChooseLove v1.0 Typography & CJK Micro-Craft Layout Engine (core/typography.mjs)
  *
  * Pure ES Module (0 DOM, 0 dependencies):
  *  - 6 Free-Commercial Open-Source Font Personalities (100% SIL OFL / Apache 2.0)

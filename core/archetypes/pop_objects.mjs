@@ -1,8 +1,8 @@
 /**
- * ChooseLove v2.2 Archetypes · Group C: Tangible Print Objects, High-CTR Comic, Data, Neon, G7-G10 (23 Archetypes)
+ * ChooseLove v1.0 Archetypes · Group C: Tangible Print Objects, High-CTR Comic, Data, Neon, G7-G10 (23 Archetypes)
  * (core/archetypes/pop_objects.mjs)
  *
- * v2.2 Spatial Liberation:
+ * Spatial Liberation:
  *  - Added explicit `topology` field to all 23 archetypes
  *  - Restructured 9 layouts to shatter top-title monotony:
  *      vinyl-sleeve (center 58% LP disc w/ 46% label + bottom album title),

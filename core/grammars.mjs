@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.0 Ten Macro Composition Grammars (core/grammars.mjs)
+ * ChooseLove v1.0 Ten Macro Composition Grammars (core/grammars.mjs)
  *
  * Decouples macro visual bone structure from surface skin (B1):
  *   G1  bleed-num      出血巨字 (0.9~1.2x canvas width bleeding crop)

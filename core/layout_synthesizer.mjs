@@ -1,5 +1,5 @@
 /**
- * ChooseLove v3.1 Infinite Procedural Layout Synthesizer + Director's Mind Engine
+ * ChooseLove v1.1 Infinite Procedural Layout Synthesizer + Director's Mind Engine
  * (core/layout_synthesizer.mjs)
  *
  * Pure ES Module (0 DOM, 0 dependencies, 0 Emoji):
@@ -21,7 +21,7 @@
  *                       Theater Spotlight, Slanted Afternoon Sunbeam, Horizon Haze
  *
  * Combinatoric space: 12 x 8 x 8 x 6 x 5 x 8 x 5 x 5 = 4,608,000 structured archetypes x 36 variants.
- * Backward-compatible codec: decodes both v3.0 7-char and v3.1 9-char `synth:` IDs losslessly.
+ * Backward-compatible codec: decodes both v1.0 7-char and v1.1 9-char `synth:` IDs losslessly.
  */
 
 import { escapeHtml } from './typography.mjs';
@@ -1083,6 +1083,7 @@ function renderOrnamentLayer(spec, w, h, safe, scheme, pal) {
  * 6. Dynamic Archetype Resolver (Traits + Harmony + Director's Mind Render)
  * ========================================================================= */
 const _synthCache = new Map();
+const SYNTH_CACHE_MAX = 2048;
 
 export function getSynthHarmonyTag(id) {
   const s = decodeSynthSpec(id);
@@ -1100,8 +1101,164 @@ export function getSynthHarmonyTag(id) {
   };
 }
 
+function renderSynthSpec(spec, scPad, { grid, pal, copy, genome, typoTreat }) {
+  const { w, h, pad, spec: aspectSpec } = grid;
+  const compact = isCompactAspect(aspectSpec);
+  const rng = createMulberry32(((genome?.seed || 42) ^ (spec.variant * 2654435761)) >>> 0);
+  const scheme = resolveRhythmScheme(spec.rhythm, pal);
+
+  const extraInset = spec.frame === 'passe-partout' ? 24 : spec.frame === 'stamp-scallop' || spec.frame === 'ticket-notch' ? 16 : spec.frame === 'giant-brackets' ? 16 : 0;
+  const pTop = Math.round(pad.top * (aspectSpec.id === '9:16' ? 1.0 : scPad) + extraInset);
+  const pBot = Math.round(pad.bottom * (aspectSpec.id === '9:16' ? 1.0 : scPad) + extraInset);
+  const pLeft = Math.round(pad.left * scPad + extraInset);
+  const pRight = Math.round(footRightPad(grid, pad.right * scPad) + extraInset);
+  const safe = {
+    sx: pLeft,
+    sy: pTop,
+    sw: Math.max(200, w - pLeft - pRight),
+    sh: Math.max(220, h - pTop - pBot),
+  };
+
+  const { focalBox, heroBox } = computeDisjointBoxes(spec, grid, safe);
+  const hCls = typoTreat?.heroClass || '';
+  const rad = spec.frame === 'brutalist-hard' ? 14 : spec.frame === 'swiss-hairline' || spec.frame === 'full-bleed' ? 4 : 10;
+  const isBrutal = spec.frame === 'brutalist-hard';
+  const surf = spec.surface || 'solid-card';
+
+  // Only rotate 90deg for horizontal metrics / vector totems; keep upright for CJK single glyphs & user photos
+  const fMode = copy._ctx?.focalMode || 'metric';
+  const doRotate90 = Boolean(focalBox.rotate90 && fMode !== 'glyph' && fMode !== 'user-image');
+  const focalMinSide = Math.min(focalBox.w, focalBox.h);
+  const focalAvail = doRotate90 ? focalBox.h * 0.72 : focalBox.w * 0.82;
+  const bleedBoost = surf === 'frame-bleed' ? 1.30 : surf === 'cardless-air' ? 1.12 : 1.0;
+  const maxFocalPx = Math.round(Math.min(compact ? 124 : 104, focalMinSide * 0.58) * bleedBoost);
+  const numSize = fitFontPx(copy.bigNum, focalAvail * bleedBoost, Math.max(48, maxFocalPx), 44);
+  const focalRad = focalBox.circular ? '50%' : `${rad}px`;
+  const focalTilt = spec.partition === 'floating-collage' ? `transform:rotate(${(spec.variant % 2 === 0 ? -3 : 3)}deg);` : '';
+
+  // Compute surface-specific visual styling & APCA-safe inks (Breaks Box-in-Box!)
+  const canvasHeroInk = ensureReadable(scheme.heroInk, scheme.canvasBg, { minLc: 72, minWcag: 6.5 });
+  const canvasFocalInk = ensureReadable(pal.accent1, scheme.canvasBg, { minLc: 54, minWcag: 3.8 });
+  const hairlineCol = hexWithAlpha(canvasHeroInk, 0.48);
+
+  let focalContainerStyle = '';
+  let heroContainerStyle = '';
+  let activeFocalInk = scheme.focalInk;
+  let activeHeroInk = scheme.heroInk;
+  let heroAccentDash = '';
+
+  if (surf === 'cardless-air') {
+    activeFocalInk = canvasFocalInk;
+    activeHeroInk = canvasHeroInk;
+    focalContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible;`;
+    heroContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible;`;
+    heroAccentDash = `<div style="width:36px; height:3.5px; background:${canvasFocalInk}; margin-bottom:10px;"></div>`;
+  } else if (surf === 'frame-bleed') {
+    activeFocalInk = canvasFocalInk;
+    activeHeroInk = canvasHeroInk;
+    const [bx, by] = focalBox.bleedDir || [0, -1];
+    const tx = Math.round(bx * 26);
+    const ty = Math.round(by * 22);
+    focalContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible; transform:translate(${tx}px, ${ty}px) scale(1.12);`;
+    heroContainerStyle = `background:transparent; border-top:2px solid ${hairlineCol}; box-shadow:none; border-radius:0;`;
+    heroAccentDash = '';
+  } else if (surf === 'editorial-hairline') {
+    activeFocalInk = canvasFocalInk;
+    activeHeroInk = canvasHeroInk;
+    focalContainerStyle = `background:${hexWithAlpha(pal.accent1, scheme.isDarkCanvas ? 0.12 : 0.08)}; border:1.5px solid ${hairlineCol}; box-shadow:none; border-radius:${focalRad};`;
+    heroContainerStyle = `background:transparent; border-top:1.5px solid ${hairlineCol}; border-left:2px solid ${canvasFocalInk}; box-shadow:none; border-radius:0;`;
+  } else if (surf === 'frosted-float') {
+    const glassBgF = hexWithAlpha(scheme.focalBg, 0.78);
+    const glassBgH = hexWithAlpha(scheme.heroBg, scheme.isDarkCanvas ? 0.72 : 0.78);
+    const glassRim = hexWithAlpha(scheme.isDarkCanvas ? '#FFFFFF' : pal.ink, 0.24);
+    focalContainerStyle = `background:${glassBgF}; border:1.5px solid ${glassRim}; border-radius:${focalRad}; box-shadow:0 18px 42px rgba(0,0,0,0.18); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);`;
+    heroContainerStyle = `background:${glassBgH}; border:1.5px solid ${glassRim}; border-radius:${rad}px; box-shadow:0 18px 42px rgba(0,0,0,0.16); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);`;
+  } else {
+    // 'solid-card'
+    const cardBorder = isBrutal
+      ? `3.5px solid ${pal.ink}`
+      : spec.frame === 'full-bleed'
+        ? `1.5px solid ${hexWithAlpha(scheme.lineCol, 0.28)}`
+        : `2px solid ${scheme.lineCol}`;
+    const cardShadow = isBrutal
+      ? `7px 7px 0 ${pal.ink}`
+      : spec.rhythm === 'pastel-layered'
+        ? `0 14px 32px ${pal.shadowKey}`
+        : 'none';
+    focalContainerStyle = `background:${scheme.focalBg}; border:${cardBorder}; border-radius:${focalRad}; box-shadow:${cardShadow};`;
+    heroContainerStyle = `background:${scheme.heroBg}; border:${cardBorder}; border-radius:${rad}px; box-shadow:${cardShadow};`;
+  }
+
+  // Hero Box Sizing
+  let heroInnerHtml = '';
+  if (heroBox.vertical) {
+    const len = Math.max(5, String(copy.title || '').replace(/\|/g, '').length);
+    const heroFontSize = Math.round(clamp((heroBox.h * 0.78) / (len * 0.85), 36, compact ? 58 : 50));
+    heroInnerHtml = `<div class="cl-hero cl-tate ${hCls}" style="font-size:${heroFontSize}px; font-weight:900; color:${activeHeroInk}; max-height:${heroBox.h - 24}px;">${renderVerticalSpineHtml(copy.title)}</div>`;
+  } else {
+    const fitted = fitPunchHeadline(copy.title, Math.max(140, heroBox.w - 32), compact ? 58 : 54, 36, copy.keyword);
+    heroInnerHtml = `<div class="cl-hero ${hCls}" style="font-size:${fitted.size}px; color:${activeHeroInk}; width:100%;">${fitted.html}</div>`;
+  }
+
+  const heroTilt = spec.partition === 'floating-collage' && surf === 'solid-card'
+    ? `transform:rotate(${(spec.variant % 2 === 0 ? 2 : -2)}deg);`
+    : '';
+  const hideChrome = Boolean(copy._ctx?.hideChrome && copy._ctx?.contentMode !== 'data-promo');
+  const brandLabel = copy.brand
+    ? `<span class="mono" style="font-size:12px; font-weight:900; letter-spacing:0.14em; color:${activeHeroInk}; opacity:0.65;">${escapeHtml(copy.brand)}</span>`
+    : '';
+  const ctaLabel = !hideChrome && copy.ctaPrimary
+    ? `<span class="mono" style="font-size:13px; font-weight:900; color:${activeHeroInk}; opacity:0.78;">${escapeHtml(copy.ctaPrimary)} →</span>`
+    : '';
+  const isCardClass = surf === 'solid-card' || surf === 'frosted-float' ? 'cl-card' : '';
+
+  return `<div style="position:absolute; inset:0; background:${scheme.canvasBg}; z-index:0;"></div>
+      ${renderPartitionLayer(spec, w, h, scheme, pal, rng)}
+      ${renderAtmosphericLightingLayer(spec, w, h, focalBox, scheme, pal)}
+      ${renderFrameChromeLayer(spec, w, h, safe, scheme, pal, rng)}
+      ${renderOrnamentLayer(spec, w, h, safe, scheme, pal)}
+
+      <!-- Director-Styled Mathematically Disjoint Focal Zone -->
+      <div class="${isCardClass}" style="position:absolute; left:${focalBox.x}px; top:${focalBox.y}px; width:${focalBox.w}px; height:${focalBox.h}px; z-index:11; color:${activeFocalInk}; padding:14px; display:flex; align-items:center; justify-content:center; ${focalContainerStyle} ${focalTilt}">
+        <div class="cl-big-num mono" style="font-size:${numSize}px; font-weight:900; line-height:0.86; color:${activeFocalInk}; ${doRotate90 ? 'transform:rotate(90deg); white-space:nowrap;' : 'text-align:center;'}">${renderBigNumHtml(copy.bigNum)}</div>
+      </div>
+
+      <!-- Director-Styled Mathematically Disjoint Hero Zone -->
+      <div class="${isCardClass}" style="position:absolute; left:${heroBox.x}px; top:${heroBox.y}px; width:${heroBox.w}px; height:${heroBox.h}px; z-index:12; color:${activeHeroInk}; padding:${heroBox.vertical ? '14px 10px' : surf === 'cardless-air' ? '8px 6px' : '16px 18px'}; display:flex; flex-direction:column; justify-content:space-between; align-items:${heroBox.centered ? 'center' : heroBox.vertical ? 'center' : 'flex-start'}; text-align:${heroBox.centered ? 'center' : 'left'}; ${heroContainerStyle} ${heroTilt}">
+        ${!heroBox.vertical && brandLabel ? `<div>${brandLabel}</div>` : ''}
+        <div style="margin:auto 0; width:100%; display:flex; flex-direction:column; align-items:${heroBox.centered || heroBox.vertical ? 'center' : 'flex-start'};">${!heroBox.vertical ? heroAccentDash : ''}${heroInnerHtml}</div>
+        ${!heroBox.vertical && ctaLabel ? `<div style="width:100%; border-top:1.5px solid ${hexWithAlpha(activeHeroInk, 0.2)}; padding-top:8px; display:flex; justify-content:space-between; align-items:center;">${ctaLabel}</div>` : ''}
+      </div>`;
+}
+
+class SynthArchetype {
+  constructor(id, spec, P, PL, SC, SU, traits) {
+    this.id = id;
+    this.name = `合成 · ${P.name} × ${SU.name}`;
+    this.family = 'procedural-synth';
+    this.grammar = P.grammar;
+    this.topology = PL.topology;
+    this.synthSpec = spec;
+    this.traits = traits;
+    this._scPad = SC.padMult;
+    this._directorNote = null;
+  }
+
+  get directorNote() {
+    if (this._directorNote === null) {
+      this._directorNote = generateDirectorNote(this.synthSpec);
+    }
+    return this._directorNote;
+  }
+
+  render(args) {
+    return renderSynthSpec(this.synthSpec, this._scPad, args);
+  }
+}
+
 export function resolveSynthArchetype(id) {
-  if (_synthCache.has(id)) return _synthCache.get(id);
+  const hit = _synthCache.get(id);
+  if (hit) return hit;
   const spec = decodeSynthSpec(id);
   const [pi, pli, fri, rhi, sci, ori, , sui, lii] = spec.indices;
   const P = SYNTH_PARTITIONS[pi];
@@ -1128,148 +1285,8 @@ export function resolveSynthArchetype(id) {
     geometric:  clamp(P.geom, -1, 1),
   };
 
-  const archObj = {
-    id,
-    name: `合成 · ${P.name} × ${SU.name}`,
-    family: 'procedural-synth',
-    grammar: P.grammar,
-    topology: PL.topology,
-    synthSpec: spec,
-    directorNote: generateDirectorNote(spec),
-    traits,
-    render({ grid, pal, copy, genome, typoTreat }) {
-      const { w, h, pad, spec: aspectSpec } = grid;
-      const compact = isCompactAspect(aspectSpec);
-      const rng = createMulberry32(((genome?.seed || 42) ^ (spec.variant * 2654435761)) >>> 0);
-      const scheme = resolveRhythmScheme(spec.rhythm, pal);
-
-      const extraInset = spec.frame === 'passe-partout' ? 24 : spec.frame === 'stamp-scallop' || spec.frame === 'ticket-notch' ? 16 : spec.frame === 'giant-brackets' ? 16 : 0;
-      const scPad = SC.padMult;
-      const pTop = Math.round(pad.top * (aspectSpec.id === '9:16' ? 1.0 : scPad) + extraInset);
-      const pBot = Math.round(pad.bottom * (aspectSpec.id === '9:16' ? 1.0 : scPad) + extraInset);
-      const pLeft = Math.round(pad.left * scPad + extraInset);
-      const pRight = Math.round(footRightPad(grid, pad.right * scPad) + extraInset);
-      const safe = {
-        sx: pLeft,
-        sy: pTop,
-        sw: Math.max(200, w - pLeft - pRight),
-        sh: Math.max(220, h - pTop - pBot),
-      };
-
-      const { focalBox, heroBox } = computeDisjointBoxes(spec, grid, safe);
-      const hCls = typoTreat?.heroClass || '';
-      const rad = spec.frame === 'brutalist-hard' ? 14 : spec.frame === 'swiss-hairline' || spec.frame === 'full-bleed' ? 4 : 10;
-      const isBrutal = spec.frame === 'brutalist-hard';
-      const surf = spec.surface || 'solid-card';
-
-      // Only rotate 90deg for horizontal metrics / vector totems; keep upright for CJK single glyphs & user photos
-      const fMode = copy._ctx?.focalMode || 'metric';
-      const doRotate90 = Boolean(focalBox.rotate90 && fMode !== 'glyph' && fMode !== 'user-image');
-      const focalMinSide = Math.min(focalBox.w, focalBox.h);
-      const focalAvail = doRotate90 ? focalBox.h * 0.72 : focalBox.w * 0.82;
-      const bleedBoost = surf === 'frame-bleed' ? 1.30 : surf === 'cardless-air' ? 1.12 : 1.0;
-      const maxFocalPx = Math.round(Math.min(compact ? 124 : 104, focalMinSide * 0.58) * bleedBoost);
-      const numSize = fitFontPx(copy.bigNum, focalAvail * bleedBoost, Math.max(48, maxFocalPx), 44);
-      const focalRad = focalBox.circular ? '50%' : `${rad}px`;
-      const focalTilt = spec.partition === 'floating-collage' ? `transform:rotate(${(spec.variant % 2 === 0 ? -3 : 3)}deg);` : '';
-
-      // Compute surface-specific visual styling & APCA-safe inks (Breaks Box-in-Box!)
-      const canvasHeroInk = ensureReadable(scheme.heroInk, scheme.canvasBg, { minLc: 72, minWcag: 6.5 });
-      const canvasFocalInk = ensureReadable(pal.accent1, scheme.canvasBg, { minLc: 54, minWcag: 3.8 });
-      const hairlineCol = hexWithAlpha(canvasHeroInk, 0.48);
-
-      let focalContainerStyle = '';
-      let heroContainerStyle = '';
-      let activeFocalInk = scheme.focalInk;
-      let activeHeroInk = scheme.heroInk;
-      let heroAccentDash = '';
-
-      if (surf === 'cardless-air') {
-        activeFocalInk = canvasFocalInk;
-        activeHeroInk = canvasHeroInk;
-        focalContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible;`;
-        heroContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible;`;
-        heroAccentDash = `<div style="width:36px; height:3.5px; background:${canvasFocalInk}; margin-bottom:10px;"></div>`;
-      } else if (surf === 'frame-bleed') {
-        activeFocalInk = canvasFocalInk;
-        activeHeroInk = canvasHeroInk;
-        const [bx, by] = focalBox.bleedDir || [0, -1];
-        const tx = Math.round(bx * 26);
-        const ty = Math.round(by * 22);
-        focalContainerStyle = `background:transparent; border:none; box-shadow:none; overflow:visible; transform:translate(${tx}px, ${ty}px) scale(1.12);`;
-        heroContainerStyle = `background:transparent; border-top:2px solid ${hairlineCol}; box-shadow:none; border-radius:0;`;
-        heroAccentDash = '';
-      } else if (surf === 'editorial-hairline') {
-        activeFocalInk = canvasFocalInk;
-        activeHeroInk = canvasHeroInk;
-        focalContainerStyle = `background:${hexWithAlpha(pal.accent1, scheme.isDarkCanvas ? 0.12 : 0.08)}; border:1.5px solid ${hairlineCol}; box-shadow:none; border-radius:${focalRad};`;
-        heroContainerStyle = `background:transparent; border-top:1.5px solid ${hairlineCol}; border-left:2px solid ${canvasFocalInk}; box-shadow:none; border-radius:0;`;
-      } else if (surf === 'frosted-float') {
-        const glassBgF = hexWithAlpha(scheme.focalBg, 0.78);
-        const glassBgH = hexWithAlpha(scheme.heroBg, scheme.isDarkCanvas ? 0.72 : 0.78);
-        const glassRim = hexWithAlpha(scheme.isDarkCanvas ? '#FFFFFF' : pal.ink, 0.24);
-        focalContainerStyle = `background:${glassBgF}; border:1.5px solid ${glassRim}; border-radius:${focalRad}; box-shadow:0 18px 42px rgba(0,0,0,0.18); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);`;
-        heroContainerStyle = `background:${glassBgH}; border:1.5px solid ${glassRim}; border-radius:${rad}px; box-shadow:0 18px 42px rgba(0,0,0,0.16); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);`;
-      } else {
-        // 'solid-card'
-        const cardBorder = isBrutal
-          ? `3.5px solid ${pal.ink}`
-          : spec.frame === 'full-bleed'
-            ? `1.5px solid ${hexWithAlpha(scheme.lineCol, 0.28)}`
-            : `2px solid ${scheme.lineCol}`;
-        const cardShadow = isBrutal
-          ? `7px 7px 0 ${pal.ink}`
-          : spec.rhythm === 'pastel-layered'
-            ? `0 14px 32px ${pal.shadowKey}`
-            : 'none';
-        focalContainerStyle = `background:${scheme.focalBg}; border:${cardBorder}; border-radius:${focalRad}; box-shadow:${cardShadow};`;
-        heroContainerStyle = `background:${scheme.heroBg}; border:${cardBorder}; border-radius:${rad}px; box-shadow:${cardShadow};`;
-      }
-
-      // Hero Box Sizing
-      let heroInnerHtml = '';
-      if (heroBox.vertical) {
-        const len = Math.max(5, String(copy.title || '').replace(/\|/g, '').length);
-        const heroFontSize = Math.round(clamp((heroBox.h * 0.78) / (len * 0.85), 36, compact ? 58 : 50));
-        heroInnerHtml = `<div class="cl-hero cl-tate ${hCls}" style="font-size:${heroFontSize}px; font-weight:900; color:${activeHeroInk}; max-height:${heroBox.h - 24}px;">${renderVerticalSpineHtml(copy.title)}</div>`;
-      } else {
-        const fitted = fitPunchHeadline(copy.title, Math.max(140, heroBox.w - 32), compact ? 58 : 54, 36, copy.keyword);
-        heroInnerHtml = `<div class="cl-hero ${hCls}" style="font-size:${fitted.size}px; color:${activeHeroInk}; width:100%;">${fitted.html}</div>`;
-      }
-
-      const heroTilt = spec.partition === 'floating-collage' && surf === 'solid-card'
-        ? `transform:rotate(${(spec.variant % 2 === 0 ? 2 : -2)}deg);`
-        : '';
-      const hideChrome = Boolean(copy._ctx?.hideChrome && copy._ctx?.contentMode !== 'data-promo');
-      const brandLabel = copy.brand
-        ? `<span class="mono" style="font-size:12px; font-weight:900; letter-spacing:0.14em; color:${activeHeroInk}; opacity:0.65;">${escapeHtml(copy.brand)}</span>`
-        : '';
-      const ctaLabel = !hideChrome && copy.ctaPrimary
-        ? `<span class="mono" style="font-size:13px; font-weight:900; color:${activeHeroInk}; opacity:0.78;">${escapeHtml(copy.ctaPrimary)} →</span>`
-        : '';
-      const isCardClass = surf === 'solid-card' || surf === 'frosted-float' ? 'cl-card' : '';
-
-      return `<div style="position:absolute; inset:0; background:${scheme.canvasBg}; z-index:0;"></div>
-      ${renderPartitionLayer(spec, w, h, scheme, pal, rng)}
-      ${renderAtmosphericLightingLayer(spec, w, h, focalBox, scheme, pal)}
-      ${renderFrameChromeLayer(spec, w, h, safe, scheme, pal, rng)}
-      ${renderOrnamentLayer(spec, w, h, safe, scheme, pal)}
-
-      <!-- Director-Styled Mathematically Disjoint Focal Zone -->
-      <div class="${isCardClass}" style="position:absolute; left:${focalBox.x}px; top:${focalBox.y}px; width:${focalBox.w}px; height:${focalBox.h}px; z-index:11; color:${activeFocalInk}; padding:14px; display:flex; align-items:center; justify-content:center; ${focalContainerStyle} ${focalTilt}">
-        <div class="cl-big-num mono" style="font-size:${numSize}px; font-weight:900; line-height:0.86; color:${activeFocalInk}; ${doRotate90 ? 'transform:rotate(90deg); white-space:nowrap;' : 'text-align:center;'}">${renderBigNumHtml(copy.bigNum)}</div>
-      </div>
-
-      <!-- Director-Styled Mathematically Disjoint Hero Zone -->
-      <div class="${isCardClass}" style="position:absolute; left:${heroBox.x}px; top:${heroBox.y}px; width:${heroBox.w}px; height:${heroBox.h}px; z-index:12; color:${activeHeroInk}; padding:${heroBox.vertical ? '14px 10px' : surf === 'cardless-air' ? '8px 6px' : '16px 18px'}; display:flex; flex-direction:column; justify-content:space-between; align-items:${heroBox.centered ? 'center' : heroBox.vertical ? 'center' : 'flex-start'}; text-align:${heroBox.centered ? 'center' : 'left'}; ${heroContainerStyle} ${heroTilt}">
-        ${!heroBox.vertical && brandLabel ? `<div>${brandLabel}</div>` : ''}
-        <div style="margin:auto 0; width:100%; display:flex; flex-direction:column; align-items:${heroBox.centered || heroBox.vertical ? 'center' : 'flex-start'};">${!heroBox.vertical ? heroAccentDash : ''}${heroInnerHtml}</div>
-        ${!heroBox.vertical && ctaLabel ? `<div style="width:100%; border-top:1.5px solid ${hexWithAlpha(activeHeroInk, 0.2)}; padding-top:8px; display:flex; justify-content:space-between; align-items:center;">${ctaLabel}</div>` : ''}
-      </div>`;
-    },
-  };
-
-  if (_synthCache.size >= 512) _synthCache.clear();
+  const archObj = new SynthArchetype(id, spec, P, PL, SC, SU, traits);
+  if (_synthCache.size >= SYNTH_CACHE_MAX) _synthCache.clear();
   _synthCache.set(id, archObj);
   return archObj;
 }

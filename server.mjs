@@ -4,7 +4,7 @@
  *
  * Uses Node 24 native `node:http` & `node:fs` (zero node_modules):
  *  - Serves UI (`ui/`), Core ESM (`core/`), Offline Palettes (`data/`), Plugins (`plugins/`), Exports (`out/`)
- *  - Auto-discovers open-source fonts (`fonts/` + read-only Geist Mono from `../remotion-mg-studio/public/fonts/`)
+ *  - Auto-discovers open-source fonts in `fonts/` (with Geist Mono bundled in-repo)
  *  - Persists multi-profile `--p` JSON files in `data/profiles/`
  *  - Scans any local inspiration folder safely via token-mapped read-only image endpoints (Channel A)
  *  - Triggers 4-size @2x lossless PNG + 180px thumbnail sheet export via `scripts/export_4sizes.mjs`
@@ -24,7 +24,7 @@ const PROFILES_DIR = path.join(ROOT, 'data', 'profiles');
 const PLUGINS_DIR = path.join(ROOT, 'plugins');
 const FONTS_DIR = path.join(ROOT, 'fonts');
 const OUT_DIR = path.join(ROOT, 'out');
-const REMOTION_GEIST_FONT = path.resolve(ROOT, '../remotion-mg-studio/public/fonts/geist-mono-variable.woff2');
+const BUILTIN_GEIST_FONT = path.join(FONTS_DIR, 'geist-mono-variable.woff2');
 
 fs.mkdirSync(PROFILES_DIR, { recursive: true });
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -50,9 +50,6 @@ const inspirationTokens = new Map();
 
 function discoverFonts() {
   const list = [];
-  if (fs.existsSync(REMOTION_GEIST_FONT)) {
-    list.push({ family: 'Geist Mono', url: '/fonts/builtin-geist-mono.woff2', format: 'woff2', weight: '100 900' });
-  }
   if (fs.existsSync(FONTS_DIR)) {
     const matchers = [
       [/sourcehansans|notosanssc/i, 'Source Han Sans CN'],
@@ -60,7 +57,7 @@ function discoverFonts() {
       [/smileysans/i, 'Smiley Sans'],
       [/lxgwwenkai/i, 'LXGW WenKai'],
       [/maplemono/i, 'Maple Mono CN'],
-      [/geistmono/i, 'Geist Mono'],
+      [/geist[-_ ]?mono/i, 'Geist Mono'],
     ];
     for (const f of fs.readdirSync(FONTS_DIR)) {
       const ext = path.extname(f).toLowerCase();
@@ -246,9 +243,9 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // 5. Read-Only Builtin Geist Mono Font Route
+    // 5. Compat Alias for Bundled Repo Geist Mono Font Route
     if (req.method === 'GET' && pathname === '/fonts/builtin-geist-mono.woff2') {
-      return serveStaticFile(res, REMOTION_GEIST_FONT);
+      return serveStaticFile(res, BUILTIN_GEIST_FONT);
     }
 
     // 6. Static Assets with Strict Root Jail

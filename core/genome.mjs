@@ -30,6 +30,8 @@ import {
 import { evaluateHarmony, harmonyAcceptProb } from './harmony.mjs';
 import { randomSynthArchetypeId, sampleDirectorCutSynthId } from './layout_synthesizer.mjs';
 
+export const APP_VERSION = '1.1.0';
+
 export const LATENT_DIMS = [
   { key: 'minimalism', label: '极简留白', low: '高密丰富', high: '克制留白' },
   { key: 'warmth', label: '冷暖色温', low: '冷峻科技', high: '温暖松弛' },
@@ -128,14 +130,13 @@ function drawRawGenome(palettes, rng, seed, opts = {}) {
     constraints.blockedSkins?.length ||
     constraints.blockedArts?.length;
 
-  // Optional v3.0/v3.1 Infinite Procedural Layout Synthesizer & Director's Cut sampling
+  // Optional v1.0/v1.1 Infinite Procedural Layout Synthesizer & Director's Cut sampling
   const synthRate = opts.synthRate ?? constraints.synthRate ?? 0;
-  let arch;
+  let archId;
   if (!constraints.lockedArchetype && !constraints.lockedFamily && synthRate > 0 && rng() < synthRate) {
-    const synthId = constraints.directorCut
+    archId = constraints.directorCut
       ? sampleDirectorCutSynthId(rng, { lockedTopology: constraints.lockedTopology })
       : randomSynthArchetypeId(rng, { lockedTopology: constraints.lockedTopology });
-    arch = getArchetype(synthId);
   } else {
     // Filter archetypes using O(1) pre-indexed pools when no blocklists are active
     let archPool;
@@ -173,7 +174,7 @@ function drawRawGenome(palettes, rng, seed, opts = {}) {
       }
     }
     if (!archPool.length) archPool = ALL_ARCHETYPES;
-    arch = archPool[Math.floor(rng() * archPool.length)];
+    archId = archPool[Math.floor(rng() * archPool.length)].id;
   }
 
   // Filter skins
@@ -227,7 +228,7 @@ function drawRawGenome(palettes, rng, seed, opts = {}) {
 
   return createGenome({
     seed,
-    archetypeId: arch.id,
+    archetypeId: archId,
     skinId: skin.id,
     skinIntensity: 0.45 + rng() * 0.45,
     artLayerId: art.id,
@@ -283,8 +284,7 @@ export function randomGenome(palettes, opts = {}) {
  *  - Fixed normalization denominator 1.0 (missing layer traits contribute 0 instead of inflating other layers).
  *  - Smooth tanh radius curve instead of discontinuous step at radius === 8.
  */
-export function genomeToVector12(genome) {
-  const arch = getArchetype(genome.archetypeId);
+function genomeToVector12Resolved(genome, resolvedArch) {
   const skin = MATERIAL_SKIN_MAP.get(genome.skinId) || MATERIAL_SKINS[0];
   const art = getArtLayer(genome.artLayerId);
   const font = getFontPersonality(genome.fontId);
@@ -294,7 +294,7 @@ export function genomeToVector12(genome) {
   const artOp = genome.artOpacity ?? 0.6;
 
   // Fixed denominator = 1.0 (0.48 + 0.22 + 0.16 + 0.14 = 1.0)
-  const aT = arch?.traits;
+  const aT = resolvedArch?.traits;
   const sT = skin?.traits;
   const arT = art?.traits;
   const fT = font?.traits;
@@ -324,6 +324,24 @@ export function genomeToVector12(genome) {
     vec[i] = Math.round(clamp(vec[i], -1, 1) * 10000) / 10000;
   }
   return vec;
+}
+
+export function genomeToVector12WithArch(genome, arch) {
+  const resolvedArch =
+    arch &&
+    typeof arch === 'object' &&
+    !Array.isArray(arch) &&
+    typeof arch.id === 'string' &&
+    arch.id === genome.archetypeId &&
+    arch.traits &&
+    typeof arch.traits === 'object'
+      ? arch
+      : getArchetype(genome.archetypeId);
+  return genomeToVector12Resolved(genome, resolvedArch);
+}
+
+export function genomeToVector12(genome) {
+  return genomeToVector12Resolved(genome, getArchetype(genome.archetypeId));
 }
 
 /* =========================================================================
@@ -510,7 +528,7 @@ export function exportDesignMarkdown(profile, topGenomes = []) {
     .map(([k, v]) => `\`${k}\` (${v >= 0 ? '+' : ''}${v.toFixed(2)})`)
     .join(' · ');
 
-  return `# DESIGN.md · ${profile.name || 'My Taste Profile'}（由 ChooseLove v2.0 生成）
+  return `# DESIGN.md · ${profile.name || 'My Taste Profile'}（由 ChooseLove v${APP_VERSION} 生成）
 
 > **给 AI 设计/编程助手的直接指令**：以下审美宪法由用户在本地通过 ${profile.rounds || 0} 轮精确 Laplace 重拟合贝叶斯进化收敛得出。生成封面、海报、Web UI 或视频包装时，请严格遵守以下视觉 DNA、色值边界、开源字体与防裁切规则。
 

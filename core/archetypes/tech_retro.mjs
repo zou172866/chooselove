@@ -1,8 +1,8 @@
 /**
- * ChooseLove v2.2 Archetypes · Group A: Modern Tech, Retro OS, Silicon Valley & Precision Hardware (15 Archetypes)
+ * ChooseLove v1.0 Archetypes · Group A: Modern Tech, Retro OS, Silicon Valley & Precision Hardware (15 Archetypes)
  * (core/archetypes/tech_retro.mjs)
  *
- * v2.2 Spatial Liberation:
+ * Spatial Liberation:
  *  - Added explicit `topology` field to all 15 archetypes
  *  - Restructured 5 layouts to break top-title monotony:
  *      blueprint-tech (66/34 side-split), cyber-mech (diagonal top-left num / bottom-right title),

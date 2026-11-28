@@ -3,8 +3,9 @@
  * ChooseLove 4-Size @2x Lossless PNG Exporter & 180px Thumbnail Sheet Generator
  * (scripts/export_4sizes.mjs)
  *
- * Strictly read-only reuse of local @remotion/renderer CDP Chromium & open-source Geist Mono font
- * (never modifies anything in ../remotion-mg-studio/).
+ * Strictly read-only reuse of local @remotion/renderer CDP Chromium
+ * (never modifies anything in ../remotion-mg-studio/). Open-source fonts
+ * (including bundled Geist Mono) are loaded directly from `fonts/`.
  *
  * Exports:
  *   - 封面_信息流3比4_小红书视频号版.png   (1080 x 1440 @2x)
@@ -26,7 +27,6 @@ import { renderCoverDocument, ASPECT_SPECS, DEFAULT_COVER_COPY } from '../core/c
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const REMOTION_RENDERER_ENTRY = path.resolve(ROOT, '../remotion-mg-studio/node_modules/@remotion/renderer/dist/index.js');
-const REMOTION_GEIST_FONT = path.resolve(ROOT, '../remotion-mg-studio/public/fonts/geist-mono-variable.woff2');
 const LOCAL_FONTS_DIR = path.join(ROOT, 'fonts');
 
 function toDataUri(filePath, mime) {
@@ -35,14 +35,6 @@ function toDataUri(filePath, mime) {
 
 export function discoverFontSourcesAsDataUri() {
   const sources = [];
-  if (fs.existsSync(REMOTION_GEIST_FONT)) {
-    sources.push({
-      family: 'Geist Mono',
-      url: toDataUri(REMOTION_GEIST_FONT, 'font/woff2'),
-      format: 'woff2',
-      weight: '100 900',
-    });
-  }
   if (fs.existsSync(LOCAL_FONTS_DIR)) {
     const matchers = [
       [/sourcehansans|notosanssc/i, 'Source Han Sans CN'],
@@ -50,7 +42,7 @@ export function discoverFontSourcesAsDataUri() {
       [/smileysans/i, 'Smiley Sans'],
       [/lxgwwenkai/i, 'LXGW WenKai'],
       [/maplemono/i, 'Maple Mono CN'],
-      [/geistmono/i, 'Geist Mono'],
+      [/geist[-_ ]?mono/i, 'Geist Mono'],
     ];
     for (const file of fs.readdirSync(LOCAL_FONTS_DIR)) {
       const ext = path.extname(file).toLowerCase();

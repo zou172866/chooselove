@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.0 Interactive Workbench Controller (ui/app.mjs)
+ * ChooseLove v1.1 Interactive Workbench Controller (ui/app.mjs)
  *
  * Thin presentation shell cleanly separated from pure core/ modules:
  *  - Dual-mode auto-detection (Server Mode via /api/health vs Zero-Install Standalone HTML)

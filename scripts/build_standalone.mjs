@@ -2,7 +2,7 @@
 /**
  * ChooseLove Zero-Dependency Standalone Offline HTML Bundler (scripts/build_standalone.mjs)
  *
- * Bundles the entire ChooseLove engine (1,633 palettes + 44 archetypes + 55+ art layers +
+ * Bundles the entire ChooseLove engine (1,633 palettes + 87 archetypes + 55 art layers +
  * 9 skins + 12D Bayesian evolution + Channel A analyzer + full interactive UI) into a single
  * self-contained `dist/chooselove-standalone.html` file!
  *

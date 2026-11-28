@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.0 Hand-Drawn Pressure-Stroke, Riso AM Halftone, Localized Holo Foil & 9 Soul Skins
+ * ChooseLove v1.0 Hand-Drawn Pressure-Stroke, Riso AM Halftone, Localized Holo Foil & 9 Soul Skins
  * (core/rough_riso.mjs)
  *
  * Pure ES Module (0 DOM, 0 dependencies):

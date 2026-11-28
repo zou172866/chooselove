@@ -1,7 +1,7 @@
 # ChooseLove v1.1 · 选出你热爱的视觉审美
 
-> **本地零 Token 消耗、零第三方依赖、零版权风险的视觉审美进化与导演直觉无限排版工作室**  
-> Local zero-token visual aesthetic evolution console & Director's Mind parametric layout studio — pick what you love across 87 handcrafted archetypes + an 8-axis Director's Mind infinite layout synthesizer (`4,608,000+` structures × 36 continuous variants), converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
+> **本地零 Token 消耗、零运行期第三方依赖、原创实现 + 开源可商用字体的视觉审美进化与导演直觉无限排版工作室**  
+> Local zero-token visual aesthetic evolution console & Director's Mind parametric layout studio — pick what you love across 87 handcrafted archetypes + an 8-axis Director's Mind infinite layout synthesizer (`4,608,000` structures × 36 discrete variant seeds), converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
 
 [![Version](https://img.shields.io/badge/Version-1.1.0-ff69b4.svg)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
@@ -29,26 +29,26 @@
 ### 1. 87 套原创手工艺骨架 + 8 维「导演直觉」无限排版合成器（`4,608,000+` 结构组合）
 - **87 套原创手工骨架（`core/archetypes/`）**：涵盖 10 大宏观构图语法、12 套国际经典海报大师骨架与 20 套原创签名骨架，自带「排版图鉴」一览与 `W` 键「留色换排版」。
 - **8 维导演直觉无限排版合成器（`core/layout_synthesizer.mjs`）**：
-  - 8 条正交构图与空气感维度：**几何空间分割（16 种，含真 Sutherland-Hodgman Voronoi 细胞、BSP 蒙德里安、Squarified Treemap、黄金螺旋、瑞士网格等）× 标题编排（12）× 去框/破框载体（5）× 电影光影空气层（5）× 焦点视觉槽（10）× 构图重心（4）× 画面张力（4）× 装饰节奏（6）** = **`4,608,000` 种骨架结构** × 36 组连续参数微调（向下完全兼容 v1.0 的 7 位 `synth:` 短码）。
+  - 8 条正交构图与空气感维度：**空间切分（12 种，含 Sutherland-Hodgman 裁剪的 Voronoi 晶体、BSP 递归蒙德里安、Squarified Treemap、Φ 黄金螺旋格、瑞士十字四象限等）× 视线流向（8）× 去框/破框载体（5）× 电影光影空气层（5）× 装帧构造（8）× 色彩节奏（6）× 留白比例（5）× 装饰语言（8）** = 12×8×5×5×8×6×5×8 = **`4,608,000` 种骨架结构** × 36 档离散变体种子（向下完全兼容 v1.0 的 7 位 `synth:` 短码）。
   - **打破“盒子套盒子”的 5 大载体语言**：`cardless-air`（无框直接呼吸）、`frame-bleed`（巨物破框出血）、`editorial-hairline`（极细展签分割）、`frosted-float`（柔光毛玻璃层）、`solid-card`（经典色块实体），配合 **70/25/5 负空间呼吸节奏**。
   - **5 大电影光影空气层**：`none`、`mesh-glow`（双色弥散光晕）、`spotlight`（剧场聚光暗角）、`sunbeam-slant`（午后斜射窗光）、`horizon-haze`（地平线呼吸雾）。
-  - **导演特调采样 & 一句话导演手记**：`sampleDirectorCutSynthId()` 优先生成去框留白、破框张力与电影光影方案；`generateDirectorNote()` 为每张排版附上中文构图心法；盲选页支持 `87经典 / 混合无限∞ / 纯无限∞ / 导演特调∞` 四档切换，贝叶斯大脑通过 `synth-surf:` 残差自动学习你偏爱的无框/破框载体风格。
+  - **导演特调采样 & 一句话导演手记**：`sampleDirectorCutSynthId()` 优先生成去框留白、破框张力与电影光影方案；`generateDirectorNote()` 为每张排版附上中文构图心法（导演特调先验：94% 非实心卡片载体、92% 叠加光影，偏好黄金格 / 拱门 / 同心轨等画廊式分割与大留白，有效覆盖约 `2,016,000` 种结构）；盲选页支持 `87经典 / 混合无限∞ / 纯无限∞ / 导演特调∞` 四档切换，贝叶斯大脑通过 `synth-surf:` 残差自动学习你偏爱的无框/破框载体风格。
 
 ### 2. 全题材内容解放万能画布（`core/content_modes.mjs`）
-- 彻底打破“只能做工具测评封面”的限制，全局表达栏一键切换 **6 大内容模式**（默认 **`纯视觉无文案`**，零营销字、12 枚纯数学矢量图腾与抽象排版节奏条）：
-  - `纯视觉无文案` / `散文诗意` / `生活Vlog` / `我的照片/作品` / `工具测评` / `自由留白`
+- 彻底打破“只能做工具测评封面”的限制，全局表达栏一键切换 **6 大内容模式**（默认 **`纯抽象审美`**，零营销字、12 枚纯数学矢量图腾与抽象排版节奏条）：
+  - `纯抽象审美` / `诗意视觉` / `我的图片` / `随笔音乐` / `数据卡` / `自由定制`
 - 支持本地拖拽或 `Ctrl+V` 粘贴任意图片作为全出血/局部画面主角，离线自动提取 **OKLCH 4 色阶专属调色板**。
 
 ### 3. 五层正交参数化视觉与色彩科学
 - **9 大正交灵魂材质皮肤（`core/rough_riso.mjs`）**：`matte-clean`、衍射烫印 `holo-foil`、真折射 `liquid-glass`、`riso-print`、`rough-sketch`、`crt-glitch`、`sunlit-blinds`、`clay-soft`、`aqua-watercolor`。
-- **55+ 种纯数学矢量生成艺术层 + 开放 `plugins/` 插件槽（`core/generative_art.mjs`）**。
-- **1,633+ 组离线殿堂色库 + 伊顿数量和谐 + Print/Pop 双轨 + 纸雕 3 层 AO 阴影（`core/color_engine.mjs`）**：180px 字号自适应 APCA/WCAG 对比度自动兜底。
+- **55 种内置纯数学矢量生成艺术层 + 开放 `plugins/` 插件槽（`core/generative_art.mjs`，附 1 个示例插件）**。
+- **1,633 组离线殿堂色库 + 伊顿数量和谐 + Print/Pop 双轨 + 纸雕 3 层 AO 阴影（`core/color_engine.mjs`）**：180px 字号自适应 APCA/WCAG 对比度自动兜底。
 - **5 轴软审美和谐先验（`core/harmony.mjs`）** 与 **6 大免费商用开源字体（`core/typography.mjs`）**。
 
 ### 4. 统一贝叶斯进化大脑（`core/evolution.mjs`）
 - **统一 Plackett-Luce / 空选项似然 + 严格正定分块 Laplace MAP 重拟合**：支持二选一、`both`/`neither`、Davidson 平局、`2×2` 四图快刷与 1D 9 帧精修/跨界双轨滑块。
-- **多峰不坍缩 + 拓扑/单品稀疏残差**：支持 `arch:` / `topo:` / `skin:` / `art:` / `pal:` / `font:` 细粒度偏好记忆，同时具备双保险概念漂移检测与 `Z` 键无损撤销。
-- **通道 A 87×12 岭回归自标定视觉分析器（`core/inspiration_analyzer.mjs`）**：扫描本地参考图自动生成品味先验。
+- **多峰不坍缩 + 拓扑/单品稀疏残差**：支持 `arch:` / `topo:` / `synth-surf:` / `skin:` / `art:` / `pal:` / `font:` 7 类细粒度偏好记忆，同时具备双保险概念漂移检测与 `Z` 键无损撤销。
+- **通道 A 17×12 岭回归自标定视觉分析器（16 维像素特征 + 偏置 → 12 维潜空间，`core/inspiration_analyzer.mjs`）**：扫描本地参考图自动生成品味先验。
 
 ---
 
@@ -63,6 +63,8 @@
 node server.mjs --port=4173
 ```
 浏览器打开 `http://127.0.0.1:4173`，解锁本地灵感目录扫描、多套 `--p` 档案落盘 `data/profiles/`、`plugins/` 热加载与四尺寸 `@2x` 无损 PNG 一键直出。
+
+> **字体说明**：仓库已直接内置 **Geist Mono**（[`fonts/geist-mono-variable.woff2`](./fonts/geist-mono-variable.woff2)，约 69.7 KiB，SIL OFL 1.1），独立 `git clone` 即可开箱加载等宽数字与标签字体；其余 5 套中文字库因体积达数十 MB 不随仓库分发，请按 [`fonts/README.md`](./fonts/README.md) 自行下载放入 `fonts/`，服务会自动识别（未放入时回退到系统字体）。
 
 ### 形态 2：零安装单文件离线版（无 Node.js 也能直接玩）
 ```bash
@@ -93,8 +95,8 @@ npm run build
 npm test                       # 运行全量自动化测试（13 项核心/渲染/导演直觉合成器/贝叶斯回归）
 npm run build                  # 打包零依赖离线单文件 -> dist/chooselove-standalone.html
 npm run export -- --showcase   # 渲染四尺寸 @2x PNG + 180px 手机双列缩略图检验表
-npm run fetch-palettes         # 重新打包 1,633+ 离线色库 -> data/palettes_bundle.json & .mjs
-npm run calibrate-channel-a    # 使用本地 Chrome 重新自标定通道 A 87x12 岭回归权重矩阵
+npm run fetch-palettes         # 重新打包 1,633 组离线色库 -> data/palettes_bundle.json & .mjs
+npm run calibrate-channel-a    # 使用本地 Chrome 重新自标定通道 A 17x12 岭回归权重矩阵
 ```
 
 ---
@@ -127,6 +129,8 @@ ChooseLove 保持运行期零第三方依赖，所有核心渲染与算法均为
 - **设计系统、复古 UI 与特效灵感**：`excalidraw/excalidraw`、`shadcn-ui/ui`、`carbon-app/carbon`、`magicuidesign/magicui`、`nostalgic-css/NES.css`、`jdan/98.css`、`sakofchit/system.css`、`vinibiavatti1/TuiCss`、`propjockey/augmented-ui`、`simeydotme/pokemon-cards-css`、`ybouane/liquidglass`、`rough-stuff/rough`、`rough-stuff/rough-notation`、`antiboredom/p5.riso`、`GFXfly/svg-stamp-geometry`、`LingDong-/shan-shui-inf`
 - **生成艺术与数学物理**：`qrohlf/trianglify`、`btmills/geopattern`、`Shpigford/dither`、`evoluteur/sashiko-maker`、`evoluteur/kumiko-maker`、`evoluteur/islamic-patterns`、`evoluteur/labyrinth-maker`、`prabinpebam/guilloche`、`apaleyes/penrose-tiling`、`dmackinnon1/chladni`、`dni/phyllotaxis-svg-generator`、`doersino/cellular-automata-posters`
 - **免费商用开源字体与中文排版**：`adobe-fonts/source-han-sans`、`adobe-fonts/source-han-serif`、`atelier-anchor/smiley-sans`、`lxgw/LxgwWenKai`、`subframe7536/maple-font`、`vercel/geist-font`、`vinta/pangu.js`
+
+> **色板数据来源说明**：`data/palettes_bundle.*` 由 `scripts/fetch_palettes.mjs` 从上述开源仓库整理而来，各上游数据集遵循其各自许可（例如 `nice-color-palettes` 的数据源自 COLOURlovers 社区）。纯色值组合一般不构成受保护作品，但如用于商业分发，请自行核对上游许可并保留署名。
 
 ---
 

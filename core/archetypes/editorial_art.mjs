@@ -1,8 +1,8 @@
 /**
- * ChooseLove v2.2 Archetypes · Group B: Design History, Minimal Album, Vertical Book Spine & Cinema Healing (17 Archetypes)
+ * ChooseLove v1.0 Archetypes · Group B: Design History, Minimal Album, Vertical Book Spine & Cinema Healing (17 Archetypes)
  * (core/archetypes/editorial_art.mjs)
  *
- * v2.2 Spatial Liberation:
+ * Spatial Liberation:
  *  - Added explicit `topology` field to all 17 archetypes
  *  - Restructured 10 layouts to eradicate top-title stacking:
  *      swiss-grid (62:38 cross 4-quadrant), art-deco (66% Roman arch portal + pedestal title),

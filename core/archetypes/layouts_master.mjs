@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.2 Archetypes · Group D: 12 GitHub-Inspired Master Spatial Layouts
+ * ChooseLove v1.0 Archetypes · Group D: 12 GitHub-Inspired Master Spatial Layouts
  * (core/archetypes/layouts_master.mjs)
  *
  * Pure ES Module (0 DOM, 0 runtime external dependencies, 100% open-source fonts, 0 CJK italic):

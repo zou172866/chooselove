@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.3 Content Liberation & Universal Focal Slot Engine (core/content_modes.mjs)
+ * ChooseLove v1.0 Content Liberation & Universal Focal Slot Engine (core/content_modes.mjs)
  *
  * Pure ES Module (0 DOM, 0 dependencies, 0 Emoji):
  * Decouples visual aesthetic exploration & multi-genre expression from hardcoded tech/promo copy:

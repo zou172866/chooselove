@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.0 Channel A: Local Inspiration Blind TrueSkill + 16-Feature OKLab/Sobel Mood Analyzer
+ * ChooseLove v1.0 Channel A: Local Inspiration Blind TrueSkill + 16-Feature OKLab/Sobel Mood Analyzer
  * (core/inspiration_analyzer.mjs)
  *
  * Pure ES Module (0 DOM, 0 upload, 0 pixel copying — 100% copyright-safe, < 5ms per image):

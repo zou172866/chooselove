@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.0 Unified Bayesian Aesthetic Evolution Brain (core/evolution.mjs)
+ * ChooseLove v1.1 Unified Bayesian Aesthetic Evolution Brain (core/evolution.mjs)
  *
  * Pure ES Module (0 DOM, 0 dependencies, < 3ms per round):
  *  1. Unified Multinomial-Logit / Plackett-Luce Top-1 Likelihood + Empty Option (both/neither)
@@ -32,7 +32,14 @@ import {
 import { MATERIAL_SKINS, ANNOTATION_STYLES } from './rough_riso.mjs';
 import { listArtLayers } from './generative_art.mjs';
 import { FONT_PERSONALITIES, TYPO_MODES } from './typography.mjs';
-import { DIM_COUNT, ART_PLACEMENTS, createGenome, randomGenome, genomeToVector12 } from './genome.mjs';
+import {
+  DIM_COUNT,
+  ART_PLACEMENTS,
+  createGenome,
+  randomGenome,
+  genomeToVector12,
+  genomeToVector12WithArch,
+} from './genome.mjs';
 import { evaluateHarmony, harmonyAcceptProb } from './harmony.mjs';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -208,11 +215,22 @@ function residualPriorVar(key) {
   return key.startsWith('arch:') ? PRIOR_VAR_RES_ARCH : PRIOR_VAR_RES_OTHER;
 }
 
-export function genomeResidualKeys(genome) {
-  if (!genome) return [];
-  const arch = getArchetype(genome.archetypeId);
-  const topo = arch?.topology || 'top-title';
-  const keys = [
+function genomeResidualKeysResolved(genome, resolvedArch) {
+  const topo = resolvedArch?.topology || 'top-title';
+  if (isSynthArchetypeId(genome.archetypeId)) {
+    const s = resolvedArch?.synthSpec || decodeSynthSpec(genome.archetypeId);
+    return [
+      `topo:${topo}`,
+      `skin:${genome.skinId}`,
+      `art:${genome.artLayerId}`,
+      `col:${genome.palette?.c || 'custom'}`,
+      `font:${genome.fontId}`,
+      `synth-part:${s.partition}`,
+      `synth-surf:${s.surface}`,
+      `synth-frame:${s.frame}`,
+    ];
+  }
+  return [
     `arch:${genome.archetypeId}`,
     `topo:${topo}`,
     `skin:${genome.skinId}`,
@@ -220,23 +238,39 @@ export function genomeResidualKeys(genome) {
     `col:${genome.palette?.c || 'custom'}`,
     `font:${genome.fontId}`,
   ];
-  if (isSynthArchetypeId(genome.archetypeId)) {
-    const s = decodeSynthSpec(genome.archetypeId);
-    keys.push(`synth-part:${s.partition}`);
-    keys.push(`synth-surf:${s.surface}`);
-    keys.push(`synth-frame:${s.frame}`);
-  }
-  return keys;
+}
+
+function genomeResidualKeysWithArch(genome, arch) {
+  if (!genome) return [];
+  const resolvedArch =
+    arch &&
+    typeof arch === 'object' &&
+    !Array.isArray(arch) &&
+    typeof arch.id === 'string' &&
+    arch.id === genome.archetypeId &&
+    arch.traits &&
+    typeof arch.traits === 'object'
+      ? arch
+      : getArchetype(genome.archetypeId);
+  return genomeResidualKeysResolved(genome, resolvedArch);
+}
+
+export function genomeResidualKeys(genome) {
+  if (!genome) return [];
+  return genomeResidualKeysResolved(genome, getArchetype(genome.archetypeId));
 }
 
 function summarizeItem(genome, posIndicator = 0) {
   if (!genome) return null; // Empty option \emptyset -> \phi(\emptyset) = 0
-  const x = genomeToVector12(genome);
+  const arch = getArchetype(genome.archetypeId);
+  const x = genomeToVector12WithArch(genome, arch);
   const h = evaluateHarmony(genome).score * 0.5;
   return {
     x,
     h: Number(h.toFixed(4)),
-    keys: genomeResidualKeys(genome),
+    keys: genomeResidualKeysWithArch(genome, arch),
+    grammar: arch?.grammar || 'G1',
+    topology: arch?.topology || 'top-title',
     pos: posIndicator ? 1 : 0,
   };
 }
@@ -1699,9 +1733,8 @@ export function selectNextPair(profile, palettes, opts = {}) {
   const keysA = summaries[bestA].keys;
   const uA = candUtils[bestA];
   const archA = challengerPool[bestA].archetypeId;
-  const metaA = getArchetype(archA);
-  const gramA = metaA.grammar || 'G1';
-  const topoA = metaA.topology || 'top-title';
+  const gramA = summaries[bestA].grammar;
+  const topoA = summaries[bestA].topology;
 
   // Track recent grammar & spatial topology exposure in first 50 rounds for macro diversity
   const gramCounts = new Map();
@@ -1727,9 +1760,8 @@ export function selectNextPair(profile, palettes, opts = {}) {
   for (let i = 0; i < challengerPool.length; i++) {
     if (i === bestA) continue;
     if (!c.lockedArchetype && challengerPool[i].archetypeId === archA && stage.stage < 3) continue;
-    const metaB = getArchetype(challengerPool[i].archetypeId);
-    const gramB = metaB.grammar || 'G1';
-    const topoB = metaB.topology || 'top-title';
+    const gramB = summaries[i].grammar;
+    const topoB = summaries[i].topology;
     if (!c.lockedArchetype && !c.lockedFamily && !c.lockedTopology && stage.stage <= 2 && gramB === gramA) continue;
 
     const cB = coreVecs[i];
@@ -1748,13 +1780,34 @@ export function selectNextPair(profile, palettes, opts = {}) {
     }
     if (profile.useResiduals) {
       const keysB = summaries[i].keys;
-      const nKeys = Math.max(keysA.length, keysB.length);
-      for (let t = 0; t < nKeys; t++) {
-        const ka = keysA[t];
-        const kb = keysB[t];
-        if (ka !== kb) {
-          if (ka) v += resV[ka] ?? residualPriorVar(ka);
-          if (kb) v += resV[kb] ?? residualPriorVar(kb);
+      const aClassic = keysA.length === 6;
+      const bClassic = keysB.length === 6;
+      if (aClassic === bClassic) {
+        for (let t = 0; t < keysA.length; t++) {
+          const ka = keysA[t];
+          const kb = keysB[t];
+          if (ka !== kb) {
+            v += resV[ka] ?? residualPriorVar(ka);
+            v += resV[kb] ?? residualPriorVar(kb);
+          }
+        }
+      } else {
+        const offA = aClassic ? 1 : 0;
+        const offB = bClassic ? 1 : 0;
+        for (let t = 0; t < 5; t++) {
+          const ka = keysA[offA + t];
+          const kb = keysB[offB + t];
+          if (ka !== kb) {
+            v += resV[ka] ?? residualPriorVar(ka);
+            v += resV[kb] ?? residualPriorVar(kb);
+          }
+        }
+        const classicK = aClassic ? keysA[0] : keysB[0];
+        v += resV[classicK] ?? residualPriorVar(classicK);
+        const synthKeys = aClassic ? keysB : keysA;
+        for (let t = 5; t < synthKeys.length; t++) {
+          const ks = synthKeys[t];
+          v += resV[ks] ?? residualPriorVar(ks);
         }
       }
     }

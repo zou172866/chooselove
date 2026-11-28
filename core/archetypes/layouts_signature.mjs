@@ -1,5 +1,5 @@
 /**
- * ChooseLove v2.2 Archetypes · Group E: 20 Antigravity Signature Curated Original Layouts
+ * ChooseLove v1.0 Archetypes · Group E: 20 Antigravity Signature Curated Original Layouts
  * (core/archetypes/layouts_signature.mjs)
  *
  * Handcrafted pure HTML/CSS/SVG original compositions (0 runtime deps, 0 CJK italic, 0 Emoji tofu):
