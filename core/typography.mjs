@@ -84,6 +84,7 @@ export const FONT_PERSONALITIES = [
 ];
 
 export const FONT_MAP = new Map(FONT_PERSONALITIES.map((f) => [f.id, f]));
+const CUSTOM_FONT_MAP = new Map();
 
 export const TYPO_MODES = [
   { id: 'classic-horizontal', name: '经典横排', traits: { symmetry: 0.3, drama: 0.1, eastern: 0.0 } },
@@ -96,8 +97,94 @@ export const TYPO_MODES = [
 
 export const TYPO_MODE_MAP = new Map(TYPO_MODES.map((m) => [m.id, m]));
 
+/**
+ * Derives a safe personality ID, CSS family name, display label and format from a font filename.
+ * Shared across server.mjs, scripts/export_4sizes.mjs and ui/app.mjs so every runtime agrees.
+ */
+export function sanitizeCustomFontMeta(fileName, customLabel = '') {
+  const safeBase = String(fileName || 'CustomBrandFont')
+    .replace(/^.*[\\/]/, '')
+    .trim();
+  const extMatch = safeBase.match(/\.(woff2|ttf|otf)$/i);
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'woff2';
+  const format = ext === 'woff2' ? 'woff2' : ext === 'ttf' ? 'truetype' : 'opentype';
+  const stem = safeBase.replace(/\.(woff2|ttf|otf)$/i, '').trim() || 'CustomBrandFont';
+  const label =
+    String(customLabel || stem)
+      .replace(/['"`\\<>;:{}()]/g, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40) || 'Brand Font';
+  const slug =
+    stem
+      .toLowerCase()
+      .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 36) || 'brand';
+  const safeFamilyCore = label.replace(/[^a-zA-Z0-9\u4e00-\u9fa5 -]/g, '').trim() || slug;
+  return {
+    id: `custom-${slug}`,
+    slug,
+    label,
+    familyName: `CLBrand ${safeFamilyCore}`,
+    ext,
+    format,
+  };
+}
+
+/**
+ * Registers a runtime custom brand font personality in an isolated registry so static
+ * `FONT_PERSONALITIES.length` and deterministic baseline seeds remain 100% unchanged.
+ */
+export function registerCustomFontPersonality(def) {
+  if (!def) return null;
+  const meta = sanitizeCustomFontMeta(def.fileName || def.label || def.id || 'CustomBrandFont', def.label);
+  const id = String(def.id || meta.id).trim();
+  if (!id) return null;
+  const familyName = String(def.familyName || def.family || meta.familyName)
+    .replace(/['"`\\;{}<>]/g, '')
+    .trim() || meta.familyName;
+  const label = String(def.label || meta.label).trim() || familyName;
+  const entry = {
+    id,
+    name: `${label} · 品牌字体`,
+    shortName: label.slice(0, 22),
+    familyName,
+    family: `"${familyName}", "Source Han Sans CN", "Noto Sans SC", sans-serif`,
+    monoFamily: `"${familyName}", "Geist Mono", "Source Han Sans CN", monospace`,
+    weightHero: def.weightHero || 900,
+    letterSpacing: def.letterSpacing || '-0.01em',
+    lineHeight: def.lineHeight || 1.08,
+    isCustom: true,
+    persistent: Boolean(def.persistent),
+    fileName: def.fileName || '',
+    url: def.url || '',
+    format: def.format || meta.format,
+    traits: { minimalism: 0.2, retro: 0.0, tech: 0.1, organic: 0.1, eastern: 0.2, geometric: 0.1 },
+  };
+  CUSTOM_FONT_MAP.set(id, entry);
+  return entry;
+}
+
+export function unregisterCustomFontPersonality(id) {
+  return CUSTOM_FONT_MAP.delete(id);
+}
+
+export function clearCustomFontPersonalities() {
+  CUSTOM_FONT_MAP.clear();
+}
+
+export function listCustomFontPersonalities() {
+  return [...CUSTOM_FONT_MAP.values()];
+}
+
+export function getAllFontPersonalities() {
+  return [...FONT_PERSONALITIES, ...CUSTOM_FONT_MAP.values()];
+}
+
 export function getFontPersonality(id) {
-  return FONT_MAP.get(id) || FONT_PERSONALITIES[0];
+  return CUSTOM_FONT_MAP.get(id) || FONT_MAP.get(id) || FONT_PERSONALITIES[0];
 }
 
 /* =========================================================================
@@ -345,15 +432,20 @@ export function buildBaseTypographyCss(uid) {
 export function buildFontFaceCss(fontSources = []) {
   if (!Array.isArray(fontSources) || fontSources.length === 0) return '';
   return fontSources
-    .map(
-      (f) => `@font-face {
-  font-family: '${f.family}';
-  src: url('${f.url}') format('${f.format || 'woff2'}');
+    .map((f) => {
+      const fam = String(f.family || '').replace(/['\\;{}<>]/g, '').trim();
+      const url = String(f.url || '').replace(/['\\)\s]/g, '');
+      const fmt = String(f.format || 'woff2').replace(/[^a-z0-9-]/gi, '') || 'woff2';
+      if (!fam || !url) return '';
+      return `@font-face {
+  font-family: '${fam}';
+  src: url('${url}') format('${fmt}');
   font-weight: ${f.weight || '100 900'};
   font-style: normal;
   font-display: block;
-}`
-    )
+}`;
+    })
+    .filter(Boolean)
     .join('\n');
 }
 

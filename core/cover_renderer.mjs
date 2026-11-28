@@ -193,6 +193,17 @@ export function renderCoverFragment(genome, copyInput = {}, opts = {}) {
     setActiveContentContext(null);
   }
 
+  const customFontOverrideCss = font.isCustom
+    ? `
+    .cl-root-${uid} .cl-hero,
+    .cl-root-${uid} .cl-hero.cl-pair .cl-setup,
+    .cl-root-${uid} .cl-hero.cl-pair .cl-punch {
+      font-family: ${font.family} !important;
+      font-synthesis: none !important;
+      font-style: normal !important;
+    }`
+    : '';
+
   const css = `
     .cl-root-${uid} {
       position: relative;
@@ -217,6 +228,7 @@ export function renderCoverFragment(genome, copyInput = {}, opts = {}) {
     .cl-root-${uid} .cl-hero {
       ${typoTreat.heroExtraCss || ''}
     }
+    ${customFontOverrideCss}
     ${skin.extraCss || ''}
     ${buildContentModeCss(uid, ctx)}
   `;

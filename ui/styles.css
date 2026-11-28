@@ -492,19 +492,42 @@ html[data-theme="light"] .cl-stage-pill { color: #141414; background: #98F5FF; b
 }
 .cl-expr-thumb:hover { transform: translateY(-1px); }
 .cl-expr-thumb.active { border-color: var(--sky); box-shadow: 0 0 0 2px rgba(152, 245, 255, 0.25); }
+.cl-expr-thumb.in-collage { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 201, 0, 0.28); }
 .cl-expr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cl-expr-thumb-badge {
+  position: absolute; bottom: 2px; left: 2px; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 4px; background: var(--accent); color: var(--accent-ink);
+  font-size: 10px; font-weight: 900; line-height: 16px; text-align: center; pointer-events: none;
+}
 .cl-expr-thumb-del {
   position: absolute; top: 1px; right: 1px; width: 16px; height: 16px;
   border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.72); color: #FFF;
   font-size: 10px; font-weight: 900; line-height: 16px; cursor: pointer; padding: 0;
 }
+.cl-expr-fonts {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding-top: 6px; border-top: 1px dashed var(--border);
+}
+.cl-font-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2);
+  color: var(--text); font-size: 11px; font-weight: 800; cursor: pointer;
+}
+.cl-font-chip.active {
+  border-color: var(--accent); background: rgba(255, 201, 0, 0.14); color: var(--accent);
+}
+.cl-font-chip-del {
+  border: none; background: transparent; color: var(--muted);
+  font-size: 12px; font-weight: 900; cursor: pointer; padding: 0 2px; line-height: 1;
+}
+.cl-font-chip-del:hover { color: #FF6B6B; }
 .cl-shell.drag-over::after {
-  content: "松开鼠标，立即将你的图片融入全部 87 套排版";
+  content: "松开鼠标：图片（2-4张自动触发合成器拼贴）或品牌字体（.woff2/.ttf/.otf）立即生效";
   position: fixed; inset: 16px; z-index: 1200;
   display: flex; align-items: center; justify-content: center;
   background: rgba(15, 17, 22, 0.86); color: #98F5FF;
   border: 3px dashed #98F5FF; border-radius: 20px;
-  font-size: 22px; font-weight: 900; pointer-events: none;
+  font-size: 20px; font-weight: 900; pointer-events: none; text-align: center; padding: 24px;
 }
 
 /* v3.0/v3.1 Infinite Procedural Layout Synthesizer & Director's Mind Bench */

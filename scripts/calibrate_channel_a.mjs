@@ -24,10 +24,10 @@ import { extractImageFeatures16 } from '../core/inspiration_analyzer.mjs';
 import { cholesky, cholSolve } from '../core/evolution.mjs';
 import { discoverFontSourcesAsDataUri } from './export_4sizes.mjs';
 import { buildFontFaceCss } from '../core/typography.mjs';
+import { launchCdpBrowser } from './cdp_browser.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const REMOTION_RENDERER_ENTRY = path.resolve(ROOT, '../remotion-mg-studio/node_modules/@remotion/renderer/dist/index.js');
 
 /** Minimal 0-dep RGBA PNG decoder (8-bit RGB/RGBA non-interlaced, standard Chrome screenshot output) */
 function decodePngRgba(buf) {
@@ -155,25 +155,15 @@ export async function runCalibration({ totalSamples = 400, writeFile = false } =
 
   const fontSources = discoverFontSourcesAsDataUri();
   const fontFaceCss = buildFontFaceCss(fontSources);
-  const mod = await import(pathToFileURL(REMOTION_RENDERER_ENTRY).href);
-  const openBrowser = mod.openBrowser;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chooselove-calib-'));
-  const browser = await openBrowser('chrome', { forceDeviceScaleFactor: 1, logLevel: 'error' });
+  const browser = await launchCdpBrowser({ deviceScaleFactor: 1 });
 
   const F = [];
   const Y = [];
   let extractTotalMs = 0;
 
   try {
-    const page = await browser.newPage({
-      context: () => null,
-      logLevel: 'error',
-      indent: false,
-      pageIndex: 0,
-      onBrowserLog: null,
-      onLog: () => {},
-    });
-    const client = page._client();
+    const page = await browser.newPage();
     await page.setViewport({ width: GRID * TILE_W, height: GRID * TILE_H, deviceScaleFactor: 1 });
 
     for (let s = 0; s < sheets; s++) {
@@ -201,8 +191,8 @@ export async function runCalibration({ totalSamples = 400, writeFile = false } =
       fs.writeFileSync(hp, html, 'utf8');
       await page.goto({ url: pathToFileURL(hp).href, timeout: 25000 });
       await page.evaluate(async () => { await document.fonts.ready; });
-      const { value: { data } } = await client.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
-      const decoded = decodePngRgba(Buffer.from(data, 'base64'));
+      const pngBuf = await page.captureScreenshot({ format: 'png', fromSurface: true });
+      const decoded = decodePngRgba(pngBuf);
 
       for (let k = 0; k < batch.length; k++) {
         const gx = k % GRID;
@@ -216,7 +206,7 @@ export async function runCalibration({ totalSamples = 400, writeFile = false } =
       }
     }
   } finally {
-    await browser.close({ silent: true });
+    await browser.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 

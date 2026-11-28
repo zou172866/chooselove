@@ -4,7 +4,18 @@ ChooseLove strictly uses 100% free-for-commercial-use open-source fonts (SIL OFL
 
 **Bundled in this repo**: `geist-mono-variable.woff2` (~69.7 KiB, SIL OFL 1.1, copyright Vercel Inc. / `vercel/geist-font`) is shipped directly in `fonts/` so monospace metrics & labels work out of the box after `git clone`.
 
-For the 5 CJK font families below (tens of MB each), drop any `.woff2`, `.ttf`, or `.otf` files into this folder and `server.mjs` + `scripts/export_4sizes.mjs` will automatically detect and load them via `@font-face`:
+**One-command setup (v1.2.0)**: Run `npm run setup-fonts` to automatically download all missing SIL OFL 1.1 CJK fonts below into `fonts/` (supports `--list`, `--dry-run`, `--only source-sans,smiley-sans`, and `--force`):
+
+```bash
+npm run setup-fonts -- --list
+npm run setup-fonts
+```
+
+**Custom brand fonts (v1.2.0)**: Drag-and-drop any `.woff2` / `.ttf` / `.otf` file into the ChooseLove workbench (or click **「+ 品牌字体」**):
+- In local server mode (`npm start`), custom fonts are validated and saved into `fonts/custom/` (git-ignored) so restarts and 4-size `@2x` PNG exports load them automatically.
+- In standalone offline mode (`dist/chooselove-standalone.html`), custom fonts load immediately in-memory via the browser `FontFace` API.
+
+For the 5 CJK font families below (tens of MB each), you can also manually drop any `.woff2`, `.ttf`, or `.otf` files into this folder and `server.mjs` + `scripts/export_4sizes.mjs` will automatically detect and load them via `@font-face`:
 
 | Personality ID | Recommended Open-Source Font | Status | License | Official Repo |
 | :--- | :--- | :--- | :--- | :--- |

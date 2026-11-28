@@ -1,5 +1,5 @@
 /**
- * ChooseLove v1.1 Interactive Workbench Controller (ui/app.mjs)
+ * ChooseLove v1.2 Interactive Workbench Controller (ui/app.mjs)
  *
  * Thin presentation shell cleanly separated from pure core/ modules:
  *  - Dual-mode auto-detection (Server Mode via /api/health vs Zero-Install Standalone HTML)
@@ -22,7 +22,16 @@ import {
 } from '../core/archetypes/index.mjs';
 import { MATERIAL_SKINS, MATERIAL_SKIN_MAP } from '../core/rough_riso.mjs';
 import { registerArtPlugin, getArtLayer } from '../core/generative_art.mjs';
-import { buildFontFaceCss, escapeHtml } from '../core/typography.mjs';
+import {
+  FONT_PERSONALITIES,
+  getAllFontPersonalities,
+  sanitizeCustomFontMeta,
+  registerCustomFontPersonality,
+  unregisterCustomFontPersonality,
+  listCustomFontPersonalities,
+  buildFontFaceCss,
+  escapeHtml,
+} from '../core/typography.mjs';
 import {
   renderCoverFragment,
   renderCoverDocument,
@@ -36,6 +45,7 @@ import {
   FOCAL_ART_TOTEMS,
   getContentModeMeta,
   extractPaletteFromRgba,
+  extractPaletteFromMultipleRgba,
 } from '../core/content_modes.mjs';
 import {
   SYNTH_PARTITIONS,
@@ -53,6 +63,7 @@ import {
   encodeSynthSpec,
 } from '../core/layout_synthesizer.mjs';
 import {
+  APP_VERSION,
   LATENT_DIMS,
   createGenome,
   encodeSrefCode,
@@ -110,6 +121,8 @@ function createDefaultUiCopy() {
     totemId: '',
     glyph: '光',
     userImage: '',
+    userImages: [],
+    collageEnabled: true,
     _userEdited: false,
   };
 }
@@ -135,6 +148,7 @@ const state = {
   activeProfileId: null,
   copy: createDefaultUiCopy(),
   uploadedMedia: [],
+  collagePalette: null,
   duel: null,
   quad: null,
   duelShownAt: performance.now(),
@@ -182,6 +196,10 @@ function saveLocal() {
     const safeCopy = { ...state.copy };
     if (safeCopy.userImage && safeCopy.userImage.length > 260000) {
       safeCopy.userImage = '';
+    }
+    if (Array.isArray(safeCopy.userImages)) {
+      const totalLen = safeCopy.userImages.reduce((acc, s) => acc + String(s || '').length, 0);
+      if (totalLen > 260000) safeCopy.userImages = [];
     }
     localStorage.setItem(
       STORAGE_KEY,
@@ -247,7 +265,9 @@ const styleElMap = new Map();
 
 function mountCover(container, genome, aspect, maxW, maxH, opts = {}) {
   if (!container || !genome) return null;
-  const frag = renderCoverFragment(genome, state.copy, {
+  const lockedFont = activeProfile()?.constraints?.lockedFont;
+  const effectiveGenome = lockedFont && genome.fontId !== lockedFont ? { ...genome, fontId: lockedFont } : genome;
+  const frag = renderCoverFragment(effectiveGenome, state.copy, {
     aspect,
     highDetail: Boolean(opts.highDetail),
   });
@@ -613,7 +633,7 @@ function renderAtlasView() {
       skinId: 'matte-clean',
       artLayerId: 'clean-none',
       palette: getAtlasSamplePalette(idx),
-      fontId: 'source-sans',
+      fontId: activeProfile().constraints.lockedFont || 'source-sans',
     });
     genomes.push(g);
     const frag = renderCoverFragment(g, state.copy, { aspect: state.aspect, highDetail: false, uid: `at${idx}_${arch.id.replace(/[^a-z0-9]/gi, '').slice(0, 6)}` });
@@ -1157,7 +1177,7 @@ function rollSynthBatch(useDirector = state.synthDirectorMode) {
         skinId: 'matte-clean',
         artLayerId: 'clean-none',
         palette: pal,
-        fontId: 'source-sans',
+        fontId: activeProfile().constraints.lockedFont || 'source-sans',
       })
     );
   }
@@ -1181,18 +1201,20 @@ function renderSynthView(reroll = false, useDirector = state.synthDirectorMode) 
   const maxH = isWide ? 168 : 256;
   const cssChunks = [];
 
+  const lockedFont = activeProfile().constraints.lockedFont;
   const cardsHtml = state.synthBatch
     .map((g, idx) => {
-      const arch = getArchetype(g.archetypeId);
-      const sp = decodeSynthSpec(g.archetypeId);
+      const cardGenome = lockedFont && g.fontId !== lockedFont ? { ...g, fontId: lockedFont } : g;
+      const arch = getArchetype(cardGenome.archetypeId);
+      const sp = decodeSynthSpec(cardGenome.archetypeId);
       const pName = SYNTH_PARTITIONS[sp.indices[0]].name;
       const suName = SYNTH_SURFACES[sp.indices[7]].name;
       const liName = SYNTH_LIGHTINGS[sp.indices[8]].name;
       const note = arch.directorNote || generateDirectorNote(sp);
-      const frag = renderCoverFragment(g, state.copy, {
+      const frag = renderCoverFragment(cardGenome, state.copy, {
         aspect: state.aspect,
         highDetail: false,
-        uid: `sy${idx}_${g.archetypeId.slice(6)}`,
+        uid: `sy${idx}_${cardGenome.archetypeId.slice(6)}`,
       });
       cssChunks.push(frag.css);
       const scale = Math.min(maxW / frag.w, maxH / frag.h);
@@ -1296,6 +1318,229 @@ function refreshActiveView() {
   else if (state.activeView === 'export') renderExportView();
 }
 
+function syncDynamicFontStyle() {
+  let st = document.getElementById('cl-dynamic-fonts');
+  if (!st) {
+    st = document.createElement('style');
+    st.id = 'cl-dynamic-fonts';
+    document.head.appendChild(st);
+  }
+  st.textContent = buildFontFaceCss(state.fontSources);
+}
+
+function setLockedFont(fontId, toastMsg = '') {
+  const prof = activeProfile();
+  prof.constraints.lockedFont = fontId || null;
+  persistActiveProfile();
+  syncFontControls();
+  refreshActiveView();
+  if (toastMsg) showToast(toastMsg);
+}
+
+function syncFontControls() {
+  const locked = activeProfile()?.constraints?.lockedFont || '';
+  const allFonts = getAllFontPersonalities();
+  const customFonts = listCustomFontPersonalities();
+
+  const sel = $('expr-font-select');
+  if (sel) {
+    sel.innerHTML =
+      `<option value="">自动分配开源字体</option>` +
+      allFonts
+        .map(
+          (f) =>
+            `<option value="${escapeHtml(f.id)}" ${locked === f.id ? 'selected' : ''}>${escapeHtml(
+              f.isCustom ? `★ ${f.name}${f.persistent ? '' : ' (内存)'}` : f.name
+            )}</option>`
+        )
+        .join('');
+    sel.value = locked;
+  }
+
+  const fontBtn = $('btn-expr-font');
+  if (fontBtn) {
+    const activeCustom = customFonts.find((f) => f.id === locked);
+    fontBtn.classList.toggle('active', Boolean(activeCustom));
+    fontBtn.textContent = activeCustom ? `★ ${activeCustom.shortName}` : '＋ 品牌字体';
+  }
+
+  const chipsWrap = $('expr-font-chips');
+  if (chipsWrap) {
+    if (!customFonts.length) {
+      chipsWrap.style.display = 'none';
+      chipsWrap.innerHTML = '';
+    } else {
+      chipsWrap.style.display = 'flex';
+      chipsWrap.innerHTML =
+        `<span class="cl-expr-label">品牌字体 (${customFonts.length})</span>` +
+        customFonts
+          .map(
+            (f) => `<span class="cl-font-chip ${locked === f.id ? 'active' : ''}" data-font-chip="${escapeHtml(f.id)}" title="${escapeHtml(f.name)}（点击锁定/取消锁定）">
+              <span>${escapeHtml(f.shortName)}${f.persistent ? '' : ' · 临时'}</span>
+              <button class="cl-font-chip-del" data-font-del="${escapeHtml(f.id)}" title="移除品牌字体">×</button>
+            </span>`
+          )
+          .join('');
+
+      chipsWrap.querySelectorAll('[data-font-chip]').forEach((chip) => {
+        chip.onclick = (e) => {
+          if (e.target.closest('[data-font-del]')) return;
+          const id = chip.dataset.fontChip;
+          if (activeProfile().constraints.lockedFont === id) {
+            setLockedFont(null, '已恢复自动分配开源字体');
+          } else {
+            const target = customFonts.find((f) => f.id === id);
+            setLockedFont(id, `已锁定品牌字体「${target?.shortName || id}」覆盖全库！`);
+          }
+        };
+      });
+
+      chipsWrap.querySelectorAll('[data-font-del]').forEach((btn) => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.fontDel;
+          const target = customFonts.find((f) => f.id === id);
+          if (state.serverMode && target?.persistent && target?.fileName) {
+            try {
+              const res = await fetch(`/api/fonts/custom/${encodeURIComponent(target.fileName)}`, { method: 'DELETE' });
+              if (res.ok) {
+                const payload = await res.json();
+                state.fontSources = payload.fonts || state.fontSources.filter((s) => s.id !== id);
+                syncDynamicFontStyle();
+              }
+            } catch {
+              // fallback local unregister
+            }
+          } else {
+            state.fontSources = state.fontSources.filter((s) => s.id !== id);
+            syncDynamicFontStyle();
+          }
+          unregisterCustomFontPersonality(id);
+          if (activeProfile().constraints.lockedFont === id) {
+            activeProfile().constraints.lockedFont = null;
+            persistActiveProfile();
+          }
+          syncFontControls();
+          refreshActiveView();
+          showToast(`已移除品牌字体「${target?.shortName || id}」`);
+        };
+      });
+    }
+  }
+}
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function handleUserFontFiles(fileList) {
+  const fontFiles = [...(fileList || [])].filter((f) => f && /\.(woff2|ttf|otf)$/i.test(f.name || ''));
+  if (!fontFiles.length) return;
+
+  let lastEntry = null;
+  for (const file of fontFiles.slice(0, 4)) {
+    try {
+      const buf = await file.arrayBuffer();
+      const meta = sanitizeCustomFontMeta(file.name);
+
+      if (state.serverMode) {
+        const res = await fetch('/api/fonts/custom', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fileName: file.name,
+            label: meta.label,
+            dataBase64: arrayBufferToBase64(buf),
+          }),
+        });
+        const payload = await res.json();
+        if (!res.ok) {
+          showToast(payload.error || `导入字体失败：${file.name}`, 3200);
+          continue;
+        }
+        state.fontSources = payload.fonts || state.fontSources;
+        syncDynamicFontStyle();
+        const f = payload.font;
+        const entry = registerCustomFontPersonality({
+          id: f.id,
+          label: f.label,
+          familyName: f.family,
+          fileName: f.fileName,
+          url: f.url,
+          format: f.format,
+          persistent: true,
+        });
+        if (document.fonts && typeof document.fonts.load === 'function') {
+          await document.fonts.load(`700 24px "${entry.familyName}"`).catch(() => {});
+        }
+        lastEntry = entry;
+      } else {
+        if (typeof FontFace === 'function') {
+          const face = new FontFace(meta.familyName, buf, { weight: '100 900', style: 'normal' });
+          const loaded = await face.load();
+          document.fonts.add(loaded);
+        }
+        const entry = registerCustomFontPersonality({
+          id: meta.id,
+          label: meta.label,
+          familyName: meta.familyName,
+          fileName: file.name,
+          format: meta.format,
+          persistent: false,
+        });
+        lastEntry = entry;
+      }
+    } catch (err) {
+      showToast(`字体「${file.name}」加载失败：${err?.message || '格式不受支持'}`, 3200);
+    }
+  }
+
+  if (!lastEntry) return;
+  state.exprDrawerOpen = true;
+  setLockedFont(
+    lastEntry.id,
+    lastEntry.persistent
+      ? `已持久保存品牌字体「${lastEntry.shortName}」至 fonts/custom/，87 骨架与合成器实时生效！`
+      : `已热加载品牌字体「${lastEntry.shortName}」（离线内存生效，87 骨架与合成器已实时切换）`
+  );
+  syncExpressionBar();
+}
+
+function getActiveCollageMedia() {
+  const urls = Array.isArray(state.copy.userImages) ? state.copy.userImages : [];
+  return urls
+    .map((u) => state.uploadedMedia.find((m) => m.dataUrl === u))
+    .filter(Boolean)
+    .slice(0, 4);
+}
+
+function recomputeJointCollagePalette() {
+  const items = getActiveCollageMedia();
+  if (items.length < 2) {
+    state.collagePalette = null;
+    return null;
+  }
+  const samples = items
+    .filter((m) => m.rgba48)
+    .map((m) => ({ rgba: m.rgba48, width: 48, height: 48 }));
+  if (samples.length < 2) {
+    state.collagePalette = null;
+    return null;
+  }
+  const pal = extractPaletteFromMultipleRgba(samples, `拼贴${samples.length}图联合色板`);
+  state.collagePalette = pal;
+  if (pal) {
+    state.extraPalettes = [pal, ...state.extraPalettes.filter((p) => p.id !== pal.id && !String(p.id).startsWith('user-collage-'))].slice(0, 8);
+  }
+  return pal;
+}
+
 function syncExpressionBar() {
   const mode = state.copy.contentMode || 'pure-abstract';
   document.querySelectorAll('#expr-mode-pills .cl-pill-btn').forEach((btn) => {
@@ -1306,7 +1551,10 @@ function syncExpressionBar() {
   if ($('btn-expr-drawer')) $('btn-expr-drawer').classList.toggle('active', Boolean(state.exprDrawerOpen));
   if ($('expr-custom-drawer')) $('expr-custom-drawer').style.display = state.exprDrawerOpen ? 'flex' : 'none';
   if ($('btn-expr-extract-pal')) {
-    $('btn-expr-extract-pal').style.display = state.copy.userImage ? 'inline-flex' : 'none';
+    const collageCount = state.copy.collageEnabled && Array.isArray(state.copy.userImages) ? state.copy.userImages.length : 0;
+    const hasAny = Boolean(state.copy.userImage || collageCount > 0);
+    $('btn-expr-extract-pal').style.display = hasAny ? 'inline-flex' : 'none';
+    $('btn-expr-extract-pal').textContent = collageCount >= 2 ? `吸组图配色 (${collageCount}张)` : '吸图配色';
   }
   if ($('btn-expr-cycle')) {
     $('btn-expr-cycle').textContent = mode === 'pure-abstract' ? '↻ 换意象' : '↻ 换预设';
@@ -1319,6 +1567,7 @@ function syncExpressionBar() {
     $('expr-focal-text').value = state.copy.focalMode === 'metric' ? (state.copy.bigNum || '') : (state.copy.glyph || '');
   }
   if ($('expr-hide-chrome')) $('expr-hide-chrome').checked = Boolean(state.copy.hideChrome);
+  syncFontControls();
   renderUploadedMediaThumbs();
 }
 
@@ -1330,24 +1579,70 @@ function renderUploadedMediaThumbs() {
     wrap.innerHTML = '';
     return;
   }
+  const collageUrls = Array.isArray(state.copy.userImages) ? state.copy.userImages : [];
+  const canCollage = state.uploadedMedia.length >= 2;
+  const collageOn = canCollage && state.copy.collageEnabled !== false && collageUrls.length >= 2;
+
   wrap.style.display = 'flex';
+  const collageToggleHtml = canCollage
+    ? `<button class="cl-mini-btn ${collageOn ? 'active' : ''}" id="btn-toggle-collage" title="开启后将已选 2–4 张图自动切入 8 维合成器的 Voronoi / 四象限 / 竖栏 / 拱门画格">${collageOn ? `拼贴已开 (${collageUrls.length}/4)` : '开启合成器拼贴'}</button>`
+    : '';
   wrap.innerHTML =
     `<span class="cl-expr-label">我的图片 (${state.uploadedMedia.length})</span>` +
+    collageToggleHtml +
     state.uploadedMedia
-      .map(
-        (m, idx) => `<div class="cl-expr-thumb ${state.copy.userImage === m.dataUrl ? 'active' : ''}" data-media-idx="${idx}" title="${escapeHtml(m.name)}">
+      .map((m, idx) => {
+        const slotIdx = collageUrls.indexOf(m.dataUrl);
+        const inCollage = collageOn && slotIdx >= 0;
+        const isActive = state.copy.userImage === m.dataUrl;
+        return `<div class="cl-expr-thumb ${isActive ? 'active' : ''} ${inCollage ? 'in-collage' : ''}" data-media-idx="${idx}" title="${escapeHtml(m.name)}${canCollage ? '（点击切换拼贴槽位 1-4 / 设为主图）' : ''}">
           <img src="${m.dataUrl}" alt="${escapeHtml(m.name)}"/>
+          ${inCollage ? `<span class="cl-expr-thumb-badge">${slotIdx + 1}</span>` : ''}
           <button class="cl-expr-thumb-del" data-del-media="${idx}" title="移除">×</button>
-        </div>`
-      )
+        </div>`;
+      })
       .join('');
+
+  const toggleBtn = $('btn-toggle-collage');
+  if (toggleBtn) {
+    toggleBtn.onclick = () => {
+      if (collageOn) {
+        state.copy.collageEnabled = false;
+      } else {
+        state.copy.collageEnabled = true;
+        if (collageUrls.length < 2) {
+          state.copy.userImages = state.uploadedMedia.slice(0, 4).map((m) => m.dataUrl);
+        }
+        state.copy.userImage = state.copy.userImages[0] || state.copy.userImage;
+        recomputeJointCollagePalette();
+      }
+      saveLocal();
+      syncExpressionBar();
+      refreshActiveView();
+      showToast(state.copy.collageEnabled ? `已开启 8 维合成器多图拼贴（${state.copy.userImages.length} 张）` : '已切回单图模式');
+    };
+  }
 
   wrap.querySelectorAll('.cl-expr-thumb').forEach((el) => {
     el.onclick = (e) => {
       if (e.target.closest('[data-del-media]')) return;
       const item = state.uploadedMedia[Number(el.dataset.mediaIdx)];
       if (!item) return;
-      state.copy.userImage = item.dataUrl;
+      if (canCollage && state.copy.collageEnabled !== false) {
+        const cur = Array.isArray(state.copy.userImages) ? [...state.copy.userImages] : [];
+        const existAt = cur.indexOf(item.dataUrl);
+        if (existAt >= 0 && cur.length > 1) {
+          cur.splice(existAt, 1);
+        } else if (existAt < 0) {
+          if (cur.length >= 4) cur.shift();
+          cur.push(item.dataUrl);
+        }
+        state.copy.userImages = cur;
+        state.copy.userImage = cur[0] || item.dataUrl;
+        recomputeJointCollagePalette();
+      } else {
+        state.copy.userImage = item.dataUrl;
+      }
       state.copy.focalMode = 'user-image';
       if (state.copy.contentMode === 'pure-abstract' || state.copy.contentMode === 'data-promo') {
         state.copy.contentMode = 'media-showcase';
@@ -1362,8 +1657,14 @@ function renderUploadedMediaThumbs() {
       e.stopPropagation();
       const idx = Number(btn.dataset.delMedia);
       const removed = state.uploadedMedia.splice(idx, 1)[0];
-      if (removed && state.copy.userImage === removed.dataUrl) {
-        state.copy.userImage = state.uploadedMedia[0]?.dataUrl || '';
+      if (removed) {
+        if (Array.isArray(state.copy.userImages)) {
+          state.copy.userImages = state.copy.userImages.filter((u) => u !== removed.dataUrl);
+        }
+        if (state.copy.userImage === removed.dataUrl) {
+          state.copy.userImage = state.copy.userImages?.[0] || state.uploadedMedia[0]?.dataUrl || '';
+        }
+        recomputeJointCollagePalette();
       }
       saveLocal();
       syncExpressionBar();
@@ -1435,6 +1736,7 @@ function compressImageToDataUrl(file, maxSide = 1080) {
           name: file.name || `paste_${Date.now()}.jpg`,
           dataUrl: canvas.toDataURL('image/jpeg', 0.86),
           palette,
+          rgba48: new Uint8ClampedArray(rgba),
         });
       };
       img.src = reader.result;
@@ -1446,37 +1748,64 @@ function compressImageToDataUrl(file, maxSide = 1080) {
 async function handleUserImageFiles(fileList) {
   const imgs = [...(fileList || [])].filter((f) => f && f.type && f.type.startsWith('image/'));
   if (!imgs.length) return;
-  let last = null;
+  const added = [];
   for (const f of imgs.slice(0, 6)) {
     try {
       const processed = await compressImageToDataUrl(f);
       state.uploadedMedia.unshift(processed);
       if (state.uploadedMedia.length > 8) state.uploadedMedia.pop();
-      last = processed;
+      added.push(processed);
     } catch {
       // skip invalid file
     }
   }
-  if (!last) return;
-  state.copy.userImage = last.dataUrl;
+  if (!added.length) return;
+  const primary = added[0];
+  state.copy.userImage = primary.dataUrl;
   state.copy.contentMode = 'media-showcase';
   state.copy.focalMode = 'user-image';
-  if (last.palette) {
-    state.extraPalettes = [last.palette, ...state.extraPalettes.filter((p) => p.id !== last.palette.id)].slice(0, 8);
+
+  // Auto-populate 2-4 photo collage slots when multiple images are present
+  if (added.length >= 2) {
+    state.copy.userImages = added.slice(0, 4).map((m) => m.dataUrl);
+    state.copy.collageEnabled = true;
+    state.exprDrawerOpen = true;
+  } else if (state.uploadedMedia.length >= 2 && state.copy.collageEnabled !== false) {
+    const prev = Array.isArray(state.copy.userImages) ? state.copy.userImages.filter((u) => u !== primary.dataUrl) : [];
+    state.copy.userImages = [primary.dataUrl, ...prev].slice(0, 4);
+  } else {
+    state.copy.userImages = [primary.dataUrl];
+  }
+
+  let jointPal = null;
+  if (state.copy.userImages.length >= 2 && state.copy.collageEnabled !== false) {
+    jointPal = recomputeJointCollagePalette();
+  } else if (primary.palette) {
+    state.extraPalettes = [primary.palette, ...state.extraPalettes.filter((p) => p.id !== primary.palette.id)].slice(0, 8);
   }
   saveLocal();
   syncExpressionBar();
   refreshActiveView();
-  showToast(`已载入「${last.name}」融入全部 87 套排版！（可点「吸图配色」自动匹配色调）`);
+  if (state.copy.userImages.length >= 2 && state.copy.collageEnabled !== false) {
+    showToast(
+      `已载入 ${state.copy.userImages.length} 张图触发 8 维合成器多图拼贴${jointPal ? '，并联合提取协调 OKLCH 4 色板！' : '！'}`
+    );
+  } else {
+    showToast(`已载入「${primary.name}」融入全部 87 套排版！（再拖入 1–3 张即可触发合成器多图拼贴）`);
+  }
 }
 
 function applyExtractedImagePalette() {
-  const activeMedia = state.uploadedMedia.find((m) => m.dataUrl === state.copy.userImage) || state.uploadedMedia[0];
-  if (!activeMedia?.palette) {
+  const collageActive = state.copy.collageEnabled !== false && Array.isArray(state.copy.userImages) && state.copy.userImages.length >= 2;
+  let pal = collageActive ? (state.collagePalette || recomputeJointCollagePalette()) : null;
+  if (!pal) {
+    const activeMedia = state.uploadedMedia.find((m) => m.dataUrl === state.copy.userImage) || state.uploadedMedia[0];
+    pal = activeMedia?.palette || null;
+  }
+  if (!pal) {
     showToast('请先上传或粘贴一张图片');
     return;
   }
-  const pal = activeMedia.palette;
   state.extraPalettes = [pal, ...state.extraPalettes.filter((p) => p.id !== pal.id)].slice(0, 8);
   const prof = activeProfile();
   prof.constraints.lockedPalette = pal;
@@ -1485,7 +1814,11 @@ function applyExtractedImagePalette() {
   persistActiveProfile();
   if (state.activeView === 'duel') nextDuel();
   else refreshActiveView();
-  showToast(`已从图片吸取 4 色板「${pal.n}」并锁色刷新 87 套排版！`);
+  showToast(
+    pal.sourceCount >= 2
+      ? `已联合 ${pal.sourceCount} 张拼贴图提取协调 OKLCH 4 色板「${pal.n}」并锁色刷新！`
+      : `已从图片吸取 4 色板「${pal.n}」并锁色刷新 87 套排版！`
+  );
 }
 
 function syncCopyInputs() {
@@ -2072,6 +2405,20 @@ function wireEvents() {
       e.target.value = '';
     };
   }
+  if ($('btn-expr-font') && $('input-expr-font')) {
+    $('btn-expr-font').onclick = () => $('input-expr-font').click();
+    $('input-expr-font').onchange = (e) => {
+      handleUserFontFiles(e.target.files);
+      e.target.value = '';
+    };
+  }
+  if ($('expr-font-select')) {
+    $('expr-font-select').onchange = (e) => {
+      const val = e.target.value;
+      const target = getAllFontPersonalities().find((f) => f.id === val);
+      setLockedFont(val || null, target ? `已锁定字体：${target.name}` : '已恢复自动分配开源字体');
+    };
+  }
   if ($('btn-expr-extract-pal')) {
     $('btn-expr-extract-pal').onclick = () => applyExtractedImagePalette();
   }
@@ -2211,7 +2558,11 @@ function wireEvents() {
       shellEl.classList.remove('drag-over');
       if (e.dataTransfer?.files?.length) {
         e.preventDefault();
-        handleUserImageFiles(e.dataTransfer.files);
+        const files = [...e.dataTransfer.files];
+        const fontFiles = files.filter((f) => /\.(woff2|ttf|otf)$/i.test(f.name || ''));
+        const imgFiles = files.filter((f) => f.type?.startsWith('image/'));
+        if (fontFiles.length) handleUserFontFiles(fontFiles);
+        if (imgFiles.length) handleUserImageFiles(imgFiles);
       }
     });
   }
@@ -2237,12 +2588,23 @@ async function bootstrap() {
         const health = await res.json();
         state.serverMode = true;
         state.fontSources = health.fonts || [];
-        $('mode-badge').textContent = `本地服务 v1.1 · 导演直觉∞`;
+        $('mode-badge').textContent = `本地服务 v${APP_VERSION} · 导演直觉∞`;
 
+        for (const f of state.fontSources) {
+          if (f.isCustom) {
+            registerCustomFontPersonality({
+              id: f.id,
+              label: f.label,
+              familyName: f.family,
+              fileName: f.fileName,
+              url: f.url,
+              format: f.format,
+              persistent: true,
+            });
+          }
+        }
         if (state.fontSources.length) {
-          const st = document.createElement('style');
-          st.textContent = buildFontFaceCss(state.fontSources);
-          document.head.appendChild(st);
+          syncDynamicFontStyle();
         }
 
         for (const pUrl of health.plugins || []) {
@@ -2279,11 +2641,12 @@ async function bootstrap() {
       state.serverMode = false;
     }
   } else {
-    $('mode-badge').textContent = `离线单文件 v1.1 · 导演直觉∞`;
+    $('mode-badge').textContent = `离线单文件 v${APP_VERSION} · 导演直觉∞`;
   }
 
   activeProfile();
   populateStaticControls();
+  syncFontControls();
   wireEvents();
   nextDuel();
 }

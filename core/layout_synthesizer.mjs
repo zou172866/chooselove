@@ -25,6 +25,7 @@
  */
 
 import { escapeHtml } from './typography.mjs';
+import { getMediaFilterCss } from './content_modes.mjs';
 import {
   hexWithAlpha,
   ensureReadable,
@@ -647,22 +648,113 @@ function resolveRhythmScheme(rhythmId, pal) {
 }
 
 /* =========================================================================
- * 5. Layer Renderers: Partition, Cinematic Lighting, Disjoint Boxes, Frame, Ornament
+ * 5. Layer Renderers: Partition (+ Multi-Photo Collage Slots), Cinematic Lighting,
+ *    Disjoint Boxes, Frame, Ornament
  * ========================================================================= */
-function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
+function polygonAreaAndBounds(poly) {
+  let area2 = 0;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    area2 += x1 * y2 - x2 * y1;
+    if (x1 < minX) minX = x1;
+    if (y1 < minY) minY = y1;
+    if (x1 > maxX) maxX = x1;
+    if (y1 > maxY) maxY = y1;
+  }
+  return {
+    area: Math.abs(area2) * 0.5,
+    x: minX,
+    y: minY,
+    w: Math.max(1, maxX - minX),
+    h: Math.max(1, maxY - minY),
+  };
+}
+
+function buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx, extraOverlay = '') {
+  const { images, mediaStyle, uid, pal } = mediaCtx;
+  const filterCss = getMediaFilterCss(mediaStyle);
+  const filterAttr = filterCss && filterCss !== 'none' ? ` style="filter:${filterCss};"` : '';
+  const duoFill = mediaStyle === 'duotone' ? (pal?.accent1 || '#4F7CFF') : '';
+  const defs = [];
+  const bodies = [];
+  let photoCount = 0;
+
+  cells.forEach((cell, idx) => {
+    if (cell.imgIdx !== undefined && cell.imgIdx >= 0 && images[cell.imgIdx]) {
+      const clipId = `cl-pc-${uid}-${idx}`;
+      const bx = Number(cell.bounds.x || 0).toFixed(1);
+      const by = Number(cell.bounds.y || 0).toFixed(1);
+      const bw = Math.max(1, Number(cell.bounds.w || w)).toFixed(1);
+      const bh = Math.max(1, Number(cell.bounds.h || h)).toFixed(1);
+      const imgHref = escapeHtml(images[cell.imgIdx]);
+      defs.push(`<clipPath id="${clipId}">${cell.clipShape}</clipPath>`);
+      const duoLayer = duoFill
+        ? `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="${duoFill}" fill-opacity="0.34" style="mix-blend-mode:multiply;"/>`
+        : '';
+      const transformAttr = cell.transform ? ` transform="${cell.transform}"` : '';
+      bodies.push(
+        `<g${transformAttr}>` +
+          `<g clip-path="url(#${clipId})">` +
+          `<image href="${imgHref}" x="${bx}" y="${by}" width="${bw}" height="${bh}" preserveAspectRatio="xMidYMid slice"${filterAttr}/>` +
+          `${duoLayer}` +
+          `</g>` +
+          `${cell.strokeShape || ''}` +
+          `</g>`
+      );
+      photoCount++;
+    } else if (cell.fillShape) {
+      bodies.push(cell.fillShape);
+    }
+  });
+
+  return `<svg viewBox="0 0 ${w} ${h}" data-collage-slots="${photoCount}" style="${wrapStyle}"><defs>${defs.join('')}</defs>${bodies.join('')}${extraOverlay}</svg>`;
+}
+
+function assignTopAreaSlots(items, imgCount, getArea) {
+  const ranked = items
+    .map((item, idx) => ({ idx, area: getArea(item) }))
+    .sort((a, b) => b.area - a.area);
+  const map = new Map();
+  const limit = Math.min(imgCount, ranked.length);
+  for (let k = 0; k < limit; k++) {
+    map.set(ranked[k].idx, k);
+  }
+  return map;
+}
+
+function renderPartitionLayer(spec, w, h, scheme, pal, rng, mediaCtx = null) {
   const { partition, variant, surface } = spec;
   const b = scheme.blocks;
+  const isCollage = Boolean(mediaCtx && Array.isArray(mediaCtx.images) && mediaCtx.images.length >= 2);
+  const imgCount = isCollage ? mediaCtx.images.length : 0;
   const isAirySurface = surface === 'cardless-air' || surface === 'frame-bleed' || surface === 'editorial-hairline';
-  // Soften busy geometric partitions when typography floats cardless so text contrast stays razor sharp (70/25/5!)
-  const partOpacity = isAirySurface
-    ? (['roman-arch', 'polar-rings', 'horizon-bands', 'golden-grid'].includes(partition) ? 0.34 : 0.22)
-    : 1.0;
-  const strokeW = spec.frame === 'swiss-hairline' || isAirySurface ? 1.4 : spec.frame === 'brutalist-hard' ? 3.5 : 2.2;
-  const strokeCol = isAirySurface ? hexWithAlpha(scheme.lineCol, 0.35) : scheme.lineCol;
+  // Keep collage photos crisp even on airy surfaces; soften abstract color blocks so cardless text pops
+  const partOpacity = isCollage
+    ? 0.96
+    : isAirySurface
+      ? (['roman-arch', 'polar-rings', 'horizon-bands', 'golden-grid'].includes(partition) ? 0.34 : 0.22)
+      : 1.0;
+  const strokeW = isCollage
+    ? (spec.frame === 'brutalist-hard' ? 4 : 2.6)
+    : spec.frame === 'swiss-hairline' || isAirySurface ? 1.4 : spec.frame === 'brutalist-hard' ? 3.5 : 2.2;
+  const strokeCol = isCollage ? scheme.canvasBg : isAirySurface ? hexWithAlpha(scheme.lineCol, 0.35) : scheme.lineCol;
   const wrapStyle = `position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; opacity:${partOpacity};`;
 
   if (partition === 'bsp-mondrian') {
     const rects = buildBspRects(w, h, rng);
+    if (isCollage) {
+      const slotMap = assignTopAreaSlots(rects, imgCount, (r) => r.w * r.h);
+      const cells = rects.map((r, i) => ({
+        imgIdx: slotMap.has(i) ? slotMap.get(i) : -1,
+        bounds: r,
+        clipShape: `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`,
+        strokeShape: `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+        fillShape: `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${b[i % b.length]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+      }));
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx);
+    }
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${rects.map((r, i) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${b[i % b.length]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`).join('')}
     </svg>`;
@@ -670,6 +762,20 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
 
   if (partition === 'squarified-treemap') {
     const rects = buildTreemapRects(w, h, rng);
+    if (isCollage) {
+      const slotMap = assignTopAreaSlots(rects, imgCount, (r) => r.w * r.h);
+      const cells = rects.map((r, i) => {
+        const rx = r.x + 5, ry = r.y + 5, rw = Math.max(1, r.w - 10), rh = Math.max(1, r.h - 10);
+        return {
+          imgIdx: slotMap.has(i) ? slotMap.get(i) : -1,
+          bounds: { x: rx, y: ry, w: rw, h: rh },
+          clipShape: `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="10"/>`,
+          strokeShape: `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="10" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+          fillShape: `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="10" fill="${b[i % b.length]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+        };
+      });
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx);
+    }
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${rects.map((r, i) => `<rect x="${r.x + 5}" y="${r.y + 5}" width="${Math.max(0, r.w - 10)}" height="${Math.max(0, r.h - 10)}" rx="10" fill="${b[i % b.length]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`).join('')}
     </svg>`;
@@ -682,6 +788,23 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
       sites.push([w * (0.12 + rng() * 0.76), h * (0.12 + rng() * 0.76)]);
     }
     const cells = computeVoronoiCells(w, h, sites);
+    if (isCollage) {
+      const polys = cells
+        .map((poly, idx) => (poly.length >= 3 ? { poly, idx, ...polygonAreaAndBounds(poly) } : null))
+        .filter(Boolean);
+      const slotMap = assignTopAreaSlots(polys, imgCount, (p) => p.area);
+      const svgCells = polys.map((p, k) => {
+        const pts = p.poly.map((pt) => `${pt[0].toFixed(1)},${pt[1].toFixed(1)}`).join(' ');
+        return {
+          imgIdx: slotMap.has(k) ? slotMap.get(k) : -1,
+          bounds: p,
+          clipShape: `<polygon points="${pts}"/>`,
+          strokeShape: `<polygon points="${pts}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}" stroke-linejoin="round"/>`,
+          fillShape: `<polygon points="${pts}" fill="${b[p.idx % b.length]}" stroke="${strokeCol}" stroke-width="${strokeW}" stroke-linejoin="round"/>`,
+        };
+      });
+      return buildCollageSvg(w, h, wrapStyle, svgCells, strokeCol, strokeW, mediaCtx);
+    }
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${cells.map((poly, i) => {
         if (poly.length < 3) return '';
@@ -696,6 +819,25 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
     const flipY = Math.floor(variant / 2) % 2 === 1;
     const gx = flipX ? w * 0.382 : w * 0.618;
     const gy = flipY ? h * 0.382 : h * 0.618;
+    const quads = [
+      { x: 0, y: 0, w: gx, h: gy },
+      { x: gx, y: 0, w: w - gx, h: gy },
+      { x: 0, y: gy, w: gx, h: h - gy },
+      { x: gx, y: gy, w: w - gx, h: h - gy },
+    ];
+    if (isCollage) {
+      const order = imgCount === 2 ? [0, 3] : imgCount === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+      const slotMap = new Map(order.map((qIdx, imgI) => [qIdx, imgI]));
+      const cells = quads.map((q, i) => ({
+        imgIdx: slotMap.has(i) ? slotMap.get(i) : -1,
+        bounds: q,
+        clipShape: `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}"/>`,
+        strokeShape: `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+        fillShape: `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" fill="${b[i]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+      }));
+      const spiral = `<path d="M 0 ${gy} A ${gx} ${gy} 0 0 1 ${gx} 0" fill="none" stroke="${strokeCol}" stroke-width="2" stroke-dasharray="6 5" opacity="0.72"/>`;
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx, spiral);
+    }
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <rect x="0" y="0" width="${gx}" height="${gy}" fill="${b[0]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
       <rect x="${gx}" y="0" width="${w - gx}" height="${gy}" fill="${b[1]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
@@ -710,6 +852,26 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
     const yA = h * (dir > 0 ? 0.30 : 0.62);
     const yB = h * (dir > 0 ? 0.62 : 0.30);
     const band = h * 0.22;
+    if (isCollage) {
+      const blades = [
+        [[0, 0], [w, 0], [w, yB], [0, yA]],
+        [[0, yA], [w, yB], [w, yB + band], [0, yA + band]],
+        [[0, yA + band], [w, yB + band], [w, h], [0, h]],
+      ];
+      const assign = imgCount === 2 ? [0, -1, 1] : [0, 1, 2];
+      const cells = blades.map((poly, i) => {
+        const pts = poly.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+        const bounds = polygonAreaAndBounds(poly);
+        return {
+          imgIdx: assign[i],
+          bounds,
+          clipShape: `<polygon points="${pts}"/>`,
+          strokeShape: `<polygon points="${pts}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+          fillShape: `<polygon points="${pts}" fill="${b[i === 1 ? 2 : i === 2 ? 1 : 0]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+        };
+      });
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx);
+    }
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <polygon points="0,0 ${w},0 ${w},${yB} 0,${yA}" fill="${b[0]}"/>
       <polygon points="0,${yA} ${w},${yB} ${w},${yB + band} 0,${yA + band}" fill="${b[2]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
@@ -721,6 +883,25 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
     const cx = w * (variant % 3 === 0 ? 0.5 : variant % 3 === 1 ? 0.32 : 0.68);
     const cy = h * (Math.floor(variant / 3) % 2 === 0 ? 0.38 : 0.52);
     const R = Math.min(w, h) * 0.44;
+    if (isCollage) {
+      const discs = [
+        { cx: w * 0.32, cy: h * 0.32, r: Math.min(w, h) * 0.30 },
+        { cx: w * 0.70, cy: h * 0.60, r: Math.min(w, h) * 0.27 },
+        { cx: w * 0.28, cy: h * 0.74, r: Math.min(w, h) * 0.21 },
+        { cx: w * 0.72, cy: h * 0.24, r: Math.min(w, h) * 0.19 },
+      ].slice(0, imgCount);
+      const cells = discs.map((d, i) => ({
+        imgIdx: i,
+        bounds: { x: d.cx - d.r, y: d.cy - d.r, w: d.r * 2, h: d.r * 2 },
+        clipShape: `<circle cx="${d.cx}" cy="${d.cy}" r="${d.r}"/>`,
+        strokeShape: `<circle cx="${d.cx}" cy="${d.cy}" r="${d.r}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+      }));
+      const guides =
+        `<circle cx="${cx}" cy="${cy}" r="${R * 1.18}" fill="none" stroke="${scheme.lineCol}" stroke-width="1.4" stroke-dasharray="6 6" opacity="0.45"/>` +
+        `<line x1="${cx}" y1="0" x2="${cx}" y2="${h}" stroke="${scheme.lineCol}" stroke-width="1.1" opacity="0.25"/>` +
+        `<line x1="0" y1="${cy}" x2="${w}" y2="${cy}" stroke="${scheme.lineCol}" stroke-width="1.1" opacity="0.25"/>`;
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx, guides);
+    }
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <circle cx="${cx}" cy="${cy}" r="${R * 1.18}" fill="${b[1]}" fill-opacity="0.55" stroke="${strokeCol}" stroke-width="1.5" stroke-dasharray="6 6"/>
       <circle cx="${cx}" cy="${cy}" r="${R * 0.84}" fill="${b[2]}" fill-opacity="0.72" stroke="${strokeCol}" stroke-width="${strokeW}"/>
@@ -731,6 +912,32 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
   }
 
   if (partition === 'roman-arch') {
+    if (isCollage) {
+      const cols = imgCount === 3 ? 3 : 2;
+      const rows = imgCount === 4 ? 2 : 1;
+      const gapX = w * 0.045;
+      const gapY = h * 0.04;
+      const padX = w * 0.06;
+      const padY = h * 0.09;
+      const aw = (w - padX * 2 - gapX * (cols - 1)) / cols;
+      const ah = (h - padY * 2 - gapY * (rows - 1)) / rows;
+      const r = Math.min(aw * 0.5, ah * 0.45);
+      const cells = [];
+      for (let i = 0; i < imgCount; i++) {
+        const c = i % cols;
+        const row = Math.floor(i / cols);
+        const ax = padX + c * (aw + gapX);
+        const ay = padY + row * (ah + gapY);
+        const dPath = `M ${ax} ${ay + ah} V ${ay + r} A ${r} ${r} 0 0 1 ${ax + aw} ${ay + r} V ${ay + ah} Z`;
+        cells.push({
+          imgIdx: i,
+          bounds: { x: ax, y: ay, w: aw, h: ah },
+          clipShape: `<path d="${dPath}"/>`,
+          strokeShape: `<path d="${dPath}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+        });
+      }
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx);
+    }
     const twin = variant % 2 === 1;
     if (twin) {
       const aw = w * 0.41;
@@ -756,6 +963,23 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
 
   if (partition === 'stepped-terrace') {
     const rtl = variant % 2 === 1;
+    if (isCollage) {
+      const bandH = h / imgCount;
+      const cells = [];
+      for (let i = 0; i < imgCount; i++) {
+        const inset = (imgCount - 1 - i) * w * 0.075;
+        const x = rtl ? 0 : inset;
+        const sw = w - inset;
+        const y = i * bandH;
+        cells.push({
+          imgIdx: i,
+          bounds: { x, y, w: sw, h: bandH },
+          clipShape: `<rect x="${x}" y="${y}" width="${sw}" height="${bandH}"/>`,
+          strokeShape: `<rect x="${x}" y="${y}" width="${sw}" height="${bandH}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+        });
+      }
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx);
+    }
     const steps = [0.08, 0.30, 0.56, 0.78];
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       ${steps.map((sy, i) => {
@@ -770,6 +994,27 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
   if (partition === 'swiss-cross') {
     const cx = w * (variant % 3 === 0 ? 0.62 : variant % 3 === 1 ? 0.38 : 0.5);
     const cy = h * (Math.floor(variant / 3) % 2 === 0 ? 0.44 : 0.56);
+    if (isCollage) {
+      const quads = [
+        { x: 0, y: 0, w: cx, h: cy },
+        { x: cx, y: 0, w: w - cx, h: cy },
+        { x: 0, y: cy, w: cx, h: h - cy },
+        { x: cx, y: cy, w: w - cx, h: h - cy },
+      ];
+      const order = imgCount === 2 ? [0, 3] : imgCount === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+      const slotMap = new Map(order.map((qIdx, imgI) => [qIdx, imgI]));
+      const cells = quads.map((q, i) => ({
+        imgIdx: slotMap.has(i) ? slotMap.get(i) : -1,
+        bounds: q,
+        clipShape: `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}"/>`,
+        strokeShape: '',
+        fillShape: `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" fill="${b[[0, 2, 1, 3][i]]}"/>`,
+      }));
+      const crossLines =
+        `<line x1="${cx}" y1="0" x2="${cx}" y2="${h}" stroke="${strokeCol}" stroke-width="${Math.max(3, strokeW)}"/>` +
+        `<line x1="0" y1="${cy}" x2="${w}" y2="${cy}" stroke="${strokeCol}" stroke-width="${Math.max(3, strokeW)}"/>`;
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx, crossLines);
+    }
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
       <rect x="0" y="0" width="${cx}" height="${cy}" fill="${b[0]}"/>
       <rect x="${cx}" y="0" width="${w - cx}" height="${cy}" fill="${b[2]}"/>
@@ -781,6 +1026,23 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
   }
 
   if (partition === 'vertical-stripes') {
+    if (isCollage) {
+      const ratios =
+        imgCount === 2 ? [0.48, 0.52] : imgCount === 3 ? [0.30, 0.34, 0.36] : [0.22, 0.24, 0.26, 0.28];
+      let curX = 0;
+      const cells = ratios.map((wf, i) => {
+        const cw = w * wf;
+        const rect = { x: curX, y: 0, w: cw, h };
+        curX += cw;
+        return {
+          imgIdx: i,
+          bounds: rect,
+          clipShape: `<rect x="${rect.x}" y="0" width="${rect.w}" height="${h}"/>`,
+          strokeShape: `<rect x="${rect.x}" y="0" width="${rect.w}" height="${h}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+        };
+      });
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx);
+    }
     const widths = [0.14, 0.18, 0.30, 0.38];
     let curX = 0;
     return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
@@ -794,6 +1056,20 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
   }
 
   if (partition === 'horizon-bands') {
+    if (isCollage) {
+      const bandH = h / imgCount;
+      const cells = [];
+      for (let i = 0; i < imgCount; i++) {
+        const y = i * bandH;
+        cells.push({
+          imgIdx: i,
+          bounds: { x: 0, y, w, h: bandH },
+          clipShape: `<rect x="0" y="${y}" width="${w}" height="${bandH}"/>`,
+          strokeShape: `<rect x="0" y="${y}" width="${w}" height="${bandH}" fill="none" stroke="${strokeCol}" stroke-width="${strokeW}"/>`,
+        });
+      }
+      return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx);
+    }
     const y1 = h * 0.24;
     const y2 = h * 0.64;
     const wave = variant % 2 === 1;
@@ -805,6 +1081,35 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng) {
       <rect x="0" y="${y1}" width="${w}" height="${y2 - y1}" fill="${b[0]}"/>
       <path d="${midPath}" fill="${b[3]}" stroke="${strokeCol}" stroke-width="${strokeW}"/>
     </svg>`;
+  }
+
+  if (isCollage) {
+    const layouts = {
+      2: [
+        { x: w * 0.08, y: h * 0.10, w: w * 0.58, h: h * 0.42, rot: -4 + (variant % 3) },
+        { x: w * 0.32, y: h * 0.44, w: w * 0.60, h: h * 0.44, rot: 4 - (variant % 3) },
+      ],
+      3: [
+        { x: w * 0.06, y: h * 0.08, w: w * 0.52, h: h * 0.36, rot: -4 },
+        { x: w * 0.42, y: h * 0.26, w: w * 0.52, h: h * 0.36, rot: 3.5 },
+        { x: w * 0.12, y: h * 0.54, w: w * 0.54, h: h * 0.36, rot: -2.5 },
+      ],
+      4: [
+        { x: w * 0.06, y: h * 0.07, w: w * 0.45, h: h * 0.38, rot: -3.5 },
+        { x: w * 0.49, y: h * 0.10, w: w * 0.45, h: h * 0.38, rot: 3 },
+        { x: w * 0.08, y: h * 0.52, w: w * 0.45, h: h * 0.38, rot: 2.5 },
+        { x: w * 0.48, y: h * 0.50, w: w * 0.46, h: h * 0.38, rot: -3 },
+      ],
+    };
+    const cards = layouts[Math.min(4, Math.max(2, imgCount))];
+    const cells = cards.map((c, i) => ({
+      imgIdx: i,
+      bounds: { x: c.x, y: c.y, w: c.w, h: c.h },
+      transform: `rotate(${c.rot} ${(c.x + c.w * 0.5).toFixed(1)} ${(c.y + c.h * 0.5).toFixed(1)})`,
+      clipShape: `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="12"/>`,
+      strokeShape: `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="12" fill="none" stroke="${strokeCol}" stroke-width="${Math.max(3, strokeW)}"/>`,
+    }));
+    return buildCollageSvg(w, h, wrapStyle, cells, strokeCol, strokeW, mediaCtx);
   }
 
   return `<svg viewBox="0 0 ${w} ${h}" style="${wrapStyle}">
@@ -1101,11 +1406,21 @@ export function getSynthHarmonyTag(id) {
   };
 }
 
-function renderSynthSpec(spec, scPad, { grid, pal, copy, genome, typoTreat }) {
+function renderSynthSpec(spec, scPad, { grid, pal, copy, genome, typoTreat, uid }) {
   const { w, h, pad, spec: aspectSpec } = grid;
   const compact = isCompactAspect(aspectSpec);
   const rng = createMulberry32(((genome?.seed || 42) ^ (spec.variant * 2654435761)) >>> 0);
   const scheme = resolveRhythmScheme(spec.rhythm, pal);
+  const collageImages = copy._ctx?.collageEnabled && Array.isArray(copy._ctx?.effectiveImages) ? copy._ctx.effectiveImages : [];
+  const isCollageActive = collageImages.length >= 2;
+  const mediaCtx = isCollageActive
+    ? {
+        images: collageImages,
+        mediaStyle: copy._ctx?.mediaStyle || 'original',
+        uid: uid || `sy${(genome?.seed || 42) >>> 0}`,
+        pal,
+      }
+    : null;
 
   const extraInset = spec.frame === 'passe-partout' ? 24 : spec.frame === 'stamp-scallop' || spec.frame === 'ticket-notch' ? 16 : spec.frame === 'giant-brackets' ? 16 : 0;
   const pTop = Math.round(pad.top * (aspectSpec.id === '9:16' ? 1.0 : scPad) + extraInset);
@@ -1189,6 +1504,16 @@ function renderSynthSpec(spec, scPad, { grid, pal, copy, genome, typoTreat }) {
     heroContainerStyle = `background:${scheme.heroBg}; border:${cardBorder}; border-radius:${rad}px; box-shadow:${cardShadow};`;
   }
 
+  // Guard headline & focal contrast over rich multi-photo collage partitions on airy/cardless surfaces
+  if (isCollageActive && (surf === 'cardless-air' || surf === 'frame-bleed' || surf === 'editorial-hairline')) {
+    const scrimBg = hexWithAlpha(scheme.canvasBg, 0.84);
+    const scrimBorder = hexWithAlpha(canvasHeroInk, 0.24);
+    heroContainerStyle = `background:${scrimBg}; border:1.5px solid ${scrimBorder}; border-radius:${rad}px; box-shadow:0 12px 30px rgba(0,0,0,0.18); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);`;
+    if (fMode !== 'user-image') {
+      focalContainerStyle = `background:${scrimBg}; border:1.5px solid ${scrimBorder}; border-radius:${focalRad}; box-shadow:0 10px 26px rgba(0,0,0,0.16); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);`;
+    }
+  }
+
   // Hero Box Sizing
   let heroInnerHtml = '';
   if (heroBox.vertical) {
@@ -1211,20 +1536,26 @@ function renderSynthSpec(spec, scPad, { grid, pal, copy, genome, typoTreat }) {
     ? `<span class="mono" style="font-size:13px; font-weight:900; color:${activeHeroInk}; opacity:0.78;">${escapeHtml(copy.ctaPrimary)} →</span>`
     : '';
   const isCardClass = surf === 'solid-card' || surf === 'frosted-float' ? 'cl-card' : '';
+  // When multi-photo collage already showcases 2-4 photos across the partition cells,
+  // avoid stamping a redundant single-photo box on top when focalMode is 'user-image'.
+  const focalHtml =
+    isCollageActive && fMode === 'user-image'
+      ? ''
+      : `<!-- Director-Styled Mathematically Disjoint Focal Zone -->
+      <div class="${isCardClass}" style="position:absolute; left:${focalBox.x}px; top:${focalBox.y}px; width:${focalBox.w}px; height:${focalBox.h}px; z-index:11; color:${activeFocalInk}; padding:14px; display:flex; align-items:center; justify-content:center; ${focalContainerStyle} ${focalTilt}">
+        <div class="cl-big-num mono" style="font-size:${numSize}px; font-weight:900; line-height:0.86; color:${activeFocalInk}; ${doRotate90 ? 'transform:rotate(90deg); white-space:nowrap;' : 'text-align:center;'}">${renderBigNumHtml(copy.bigNum)}</div>
+      </div>`;
 
   return `<div style="position:absolute; inset:0; background:${scheme.canvasBg}; z-index:0;"></div>
-      ${renderPartitionLayer(spec, w, h, scheme, pal, rng)}
+      ${renderPartitionLayer(spec, w, h, scheme, pal, rng, mediaCtx)}
       ${renderAtmosphericLightingLayer(spec, w, h, focalBox, scheme, pal)}
       ${renderFrameChromeLayer(spec, w, h, safe, scheme, pal, rng)}
       ${renderOrnamentLayer(spec, w, h, safe, scheme, pal)}
 
-      <!-- Director-Styled Mathematically Disjoint Focal Zone -->
-      <div class="${isCardClass}" style="position:absolute; left:${focalBox.x}px; top:${focalBox.y}px; width:${focalBox.w}px; height:${focalBox.h}px; z-index:11; color:${activeFocalInk}; padding:14px; display:flex; align-items:center; justify-content:center; ${focalContainerStyle} ${focalTilt}">
-        <div class="cl-big-num mono" style="font-size:${numSize}px; font-weight:900; line-height:0.86; color:${activeFocalInk}; ${doRotate90 ? 'transform:rotate(90deg); white-space:nowrap;' : 'text-align:center;'}">${renderBigNumHtml(copy.bigNum)}</div>
-      </div>
+      ${focalHtml}
 
       <!-- Director-Styled Mathematically Disjoint Hero Zone -->
-      <div class="${isCardClass}" style="position:absolute; left:${heroBox.x}px; top:${heroBox.y}px; width:${heroBox.w}px; height:${heroBox.h}px; z-index:12; color:${activeHeroInk}; padding:${heroBox.vertical ? '14px 10px' : surf === 'cardless-air' ? '8px 6px' : '16px 18px'}; display:flex; flex-direction:column; justify-content:space-between; align-items:${heroBox.centered ? 'center' : heroBox.vertical ? 'center' : 'flex-start'}; text-align:${heroBox.centered ? 'center' : 'left'}; ${heroContainerStyle} ${heroTilt}">
+      <div class="${isCardClass}" style="position:absolute; left:${heroBox.x}px; top:${heroBox.y}px; width:${heroBox.w}px; height:${heroBox.h}px; z-index:12; color:${activeHeroInk}; padding:${heroBox.vertical ? '14px 10px' : surf === 'cardless-air' && !isCollageActive ? '8px 6px' : '16px 18px'}; display:flex; flex-direction:column; justify-content:space-between; align-items:${heroBox.centered ? 'center' : heroBox.vertical ? 'center' : 'flex-start'}; text-align:${heroBox.centered ? 'center' : 'left'}; ${heroContainerStyle} ${heroTilt}">
         ${!heroBox.vertical && brandLabel ? `<div>${brandLabel}</div>` : ''}
         <div style="margin:auto 0; width:100%; display:flex; flex-direction:column; align-items:${heroBox.centered || heroBox.vertical ? 'center' : 'flex-start'};">${!heroBox.vertical ? heroAccentDash : ''}${heroInnerHtml}</div>
         ${!heroBox.vertical && ctaLabel ? `<div style="width:100%; border-top:1.5px solid ${hexWithAlpha(activeHeroInk, 0.2)}; padding-top:8px; display:flex; justify-content:space-between; align-items:center;">${ctaLabel}</div>` : ''}

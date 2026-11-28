@@ -3,9 +3,9 @@
  * ChooseLove 4-Size @2x Lossless PNG Exporter & 180px Thumbnail Sheet Generator
  * (scripts/export_4sizes.mjs)
  *
- * Strictly read-only reuse of local @remotion/renderer CDP Chromium
- * (never modifies anything in ../remotion-mg-studio/). Open-source fonts
- * (including bundled Geist Mono) are loaded directly from `fonts/`.
+ * Uses zero-dependency system Chrome/Edge CDP (`scripts/cdp_browser.mjs`), with
+ * optional `@remotion/renderer` fallback only when no system browser is installed.
+ * Open-source fonts (`fonts/`) and custom brand fonts (`fonts/custom/`) are auto-embedded.
  *
  * Exports:
  *   - 封面_信息流3比4_小红书视频号版.png   (1080 x 1440 @2x)
@@ -23,11 +23,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PALETTES_BUNDLE } from '../data/palettes_bundle.mjs';
 import { createGenome, decodeSrefCode } from '../core/genome.mjs';
 import { renderCoverDocument, ASPECT_SPECS, DEFAULT_COVER_COPY } from '../core/cover_renderer.mjs';
+import { sanitizeCustomFontMeta, registerCustomFontPersonality } from '../core/typography.mjs';
+import { launchCdpBrowser } from './cdp_browser.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const REMOTION_RENDERER_ENTRY = path.resolve(ROOT, '../remotion-mg-studio/node_modules/@remotion/renderer/dist/index.js');
 const LOCAL_FONTS_DIR = path.join(ROOT, 'fonts');
+const CUSTOM_FONTS_DIR = path.join(LOCAL_FONTS_DIR, 'custom');
 
 function toDataUri(filePath, mime) {
   return `data:${mime};base64,${fs.readFileSync(filePath).toString('base64')}`;
@@ -45,6 +47,8 @@ export function discoverFontSourcesAsDataUri() {
       [/geist[-_ ]?mono/i, 'Geist Mono'],
     ];
     for (const file of fs.readdirSync(LOCAL_FONTS_DIR)) {
+      const full = path.join(LOCAL_FONTS_DIR, file);
+      if (!fs.statSync(full).isFile()) continue;
       const ext = path.extname(file).toLowerCase();
       if (!['.woff2', '.ttf', '.otf'].includes(ext)) continue;
       const hit = matchers.find(([re]) => re.test(file));
@@ -53,21 +57,42 @@ export function discoverFontSourcesAsDataUri() {
       const fmt = ext === '.woff2' ? 'woff2' : ext === '.ttf' ? 'truetype' : 'opentype';
       sources.push({
         family: hit[1],
-        url: toDataUri(path.join(LOCAL_FONTS_DIR, file), mime),
+        url: toDataUri(full, mime),
         format: fmt,
         weight: '100 900',
       });
     }
   }
-  return sources;
-}
-
-async function loadOpenBrowser() {
-  if (!fs.existsSync(REMOTION_RENDERER_ENTRY)) {
-    throw new Error(`Cannot locate @remotion/renderer at ${REMOTION_RENDERER_ENTRY}`);
+  if (fs.existsSync(CUSTOM_FONTS_DIR)) {
+    for (const file of fs.readdirSync(CUSTOM_FONTS_DIR)) {
+      const full = path.join(CUSTOM_FONTS_DIR, file);
+      if (!fs.statSync(full).isFile()) continue;
+      const ext = path.extname(file).toLowerCase();
+      if (!['.woff2', '.ttf', '.otf'].includes(ext)) continue;
+      const meta = sanitizeCustomFontMeta(file);
+      const mime = ext === '.woff2' ? 'font/woff2' : ext === '.ttf' ? 'font/ttf' : 'font/otf';
+      const dataUrl = toDataUri(full, mime);
+      registerCustomFontPersonality({
+        id: meta.id,
+        label: meta.label,
+        familyName: meta.familyName,
+        fileName: file,
+        url: dataUrl,
+        format: meta.format,
+        persistent: true,
+      });
+      sources.push({
+        id: meta.id,
+        family: meta.familyName,
+        label: meta.label,
+        url: dataUrl,
+        format: meta.format,
+        weight: '100 900',
+        isCustom: true,
+      });
+    }
   }
-  const mod = await import(pathToFileURL(REMOTION_RENDERER_ENTRY).href);
-  return mod.openBrowser;
+  return sources;
 }
 
 /**
@@ -76,24 +101,12 @@ async function loadOpenBrowser() {
 export async function exportFourSizes({ genome, copy = DEFAULT_COVER_COPY, outDir, titlePrefix = '' }) {
   fs.mkdirSync(outDir, { recursive: true });
   const fontSources = discoverFontSourcesAsDataUri();
-  const openBrowser = await loadOpenBrowser();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chooselove-4sizes-'));
-  const browser = await openBrowser('chrome', {
-    forceDeviceScaleFactor: 2,
-    logLevel: 'error',
-  });
+  const browser = await launchCdpBrowser({ deviceScaleFactor: 2 });
 
   const outputs = [];
   try {
-    const page = await browser.newPage({
-      context: () => null,
-      logLevel: 'error',
-      indent: false,
-      pageIndex: 0,
-      onBrowserLog: null,
-      onLog: () => {},
-    });
-    const client = page._client();
+    const page = await browser.newPage();
 
     const captureHtml = async (html, w, h, outPath) => {
       const htmlPath = path.join(tmpDir, `${path.basename(outPath, '.png')}.html`);
@@ -103,11 +116,11 @@ export async function exportFourSizes({ genome, copy = DEFAULT_COVER_COPY, outDi
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
-      const { value: { data } } = await client.send('Page.captureScreenshot', {
+      const pngBuf = await page.captureScreenshot({
         format: 'png',
         fromSurface: true,
       });
-      fs.writeFileSync(outPath, Buffer.from(data, 'base64'));
+      fs.writeFileSync(outPath, pngBuf);
     };
 
     const ratios = ['9:16', '3:4', '4:3', '16:9'];
@@ -143,7 +156,7 @@ export async function exportFourSizes({ genome, copy = DEFAULT_COVER_COPY, outDi
     await captureHtml(sheetHtml, 900, 440, sheetPath);
     outputs.push({ aspect: 'sheet', fileName: sheetName, outPath: sheetPath, pixelWidth: 1800, pixelHeight: 880 });
   } finally {
-    await browser.close({ silent: true });
+    await browser.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
   return outputs;
@@ -155,21 +168,12 @@ export async function exportFourSizes({ genome, copy = DEFAULT_COVER_COPY, outDi
 export async function exportShowcaseGallery(items, outDir) {
   fs.mkdirSync(outDir, { recursive: true });
   const fontSources = discoverFontSourcesAsDataUri();
-  const openBrowser = await loadOpenBrowser();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chooselove-showcase-'));
-  const browser = await openBrowser('chrome', { forceDeviceScaleFactor: 2, logLevel: 'error' });
+  const browser = await launchCdpBrowser({ deviceScaleFactor: 2 });
 
   const rendered = [];
   try {
-    const page = await browser.newPage({
-      context: () => null,
-      logLevel: 'error',
-      indent: false,
-      pageIndex: 0,
-      onBrowserLog: null,
-      onLog: () => {},
-    });
-    const client = page._client();
+    const page = await browser.newPage();
 
     const capture = async (html, w, h, outPath) => {
       const hp = path.join(tmpDir, `${path.basename(outPath, '.png')}.html`);
@@ -177,8 +181,8 @@ export async function exportShowcaseGallery(items, outDir) {
       await page.setViewport({ width: w, height: h, deviceScaleFactor: 2 });
       await page.goto({ url: pathToFileURL(hp).href, timeout: 25000 });
       await page.evaluate(async () => { await document.fonts.ready; });
-      const { value: { data } } = await client.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
-      fs.writeFileSync(outPath, Buffer.from(data, 'base64'));
+      const pngBuf = await page.captureScreenshot({ format: 'png', fromSurface: true });
+      fs.writeFileSync(outPath, pngBuf);
     };
 
     for (const item of items) {
@@ -208,7 +212,7 @@ export async function exportShowcaseGallery(items, outDir) {
     await capture(gridHtml, 1120, 820, gridOut);
     rendered.push({ label: 'QA Grid', outPath: gridOut });
   } finally {
-    await browser.close({ silent: true });
+    await browser.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
   return rendered;

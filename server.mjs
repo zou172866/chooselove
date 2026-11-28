@@ -17,12 +17,14 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { exportFourSizes } from './scripts/export_4sizes.mjs';
+import { sanitizeCustomFontMeta } from './core/typography.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = __dirname;
 const PROFILES_DIR = path.join(ROOT, 'data', 'profiles');
 const PLUGINS_DIR = path.join(ROOT, 'plugins');
 const FONTS_DIR = path.join(ROOT, 'fonts');
+const CUSTOM_FONTS_DIR = path.join(FONTS_DIR, 'custom');
 const OUT_DIR = path.join(ROOT, 'out');
 const BUILTIN_GEIST_FONT = path.join(FONTS_DIR, 'geist-mono-variable.woff2');
 
@@ -48,6 +50,26 @@ const MIME = {
 // In-memory read-only token map for Channel A local inspiration folders (prevents path traversal)
 const inspirationTokens = new Map();
 
+function isValidFontMagic(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return false;
+  const tag = buf.subarray(0, 4).toString('ascii');
+  if (tag === 'wOF2' || tag === 'OTTO' || tag === 'true' || tag === 'ttcf') return true;
+  if (buf[0] === 0x00 && buf[1] === 0x01 && buf[2] === 0x00 && buf[3] === 0x00) return true;
+  return false;
+}
+
+function safeFontFileName(rawName) {
+  const base = path.basename(String(rawName || 'custom_font.woff2'));
+  const ext = path.extname(base).toLowerCase();
+  if (!['.woff2', '.ttf', '.otf'].includes(ext)) return null;
+  const stem = base
+    .slice(0, -ext.length)
+    .replace(/[^a-zA-Z0-9\u4e00-\u9fa5._-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48) || 'brand_font';
+  return `${stem}${ext}`;
+}
+
 function discoverFonts() {
   const list = [];
   if (fs.existsSync(FONTS_DIR)) {
@@ -60,6 +82,8 @@ function discoverFonts() {
       [/geist[-_ ]?mono/i, 'Geist Mono'],
     ];
     for (const f of fs.readdirSync(FONTS_DIR)) {
+      const full = path.join(FONTS_DIR, f);
+      if (!fs.statSync(full).isFile()) continue;
       const ext = path.extname(f).toLowerCase();
       if (!['.woff2', '.ttf', '.otf'].includes(ext)) continue;
       const hit = matchers.find(([re]) => re.test(f));
@@ -69,6 +93,27 @@ function discoverFonts() {
         url: `/fonts/${encodeURIComponent(f)}`,
         format: ext === '.woff2' ? 'woff2' : ext === '.ttf' ? 'truetype' : 'opentype',
         weight: '100 900',
+        isCustom: false,
+      });
+    }
+  }
+  if (fs.existsSync(CUSTOM_FONTS_DIR)) {
+    for (const f of fs.readdirSync(CUSTOM_FONTS_DIR)) {
+      const full = path.join(CUSTOM_FONTS_DIR, f);
+      if (!fs.statSync(full).isFile()) continue;
+      const ext = path.extname(f).toLowerCase();
+      if (!['.woff2', '.ttf', '.otf'].includes(ext)) continue;
+      const meta = sanitizeCustomFontMeta(f);
+      list.push({
+        id: meta.id,
+        family: meta.familyName,
+        label: meta.label,
+        fileName: f,
+        url: `/fonts/custom/${encodeURIComponent(f)}`,
+        format: meta.format,
+        weight: '100 900',
+        isCustom: true,
+        persistent: true,
       });
     }
   }
@@ -241,6 +286,63 @@ const server = http.createServer(async (req, res) => {
           url: `/out/${encodeURIComponent(folderName)}/${encodeURIComponent(f.fileName)}`,
         })),
       });
+    }
+
+    // 4b. Custom Brand Font Hot-Drop Persistence API (fonts/custom/)
+    if (req.method === 'GET' && pathname === '/api/fonts') {
+      return sendJson(res, 200, { ok: true, fonts: discoverFonts() });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/fonts/custom') {
+      const { fileName, dataBase64, label } = await readJsonBody(req, 28 * 1024 * 1024);
+      const safeName = safeFontFileName(fileName);
+      if (!safeName) {
+        return sendJson(res, 400, { error: '仅支持 .woff2 / .ttf / .otf 字体文件' });
+      }
+      if (!dataBase64 || typeof dataBase64 !== 'string') {
+        return sendJson(res, 400, { error: '缺少字体文件内容' });
+      }
+      const cleanedB64 = dataBase64.includes(',') ? dataBase64.split(',').pop() : dataBase64;
+      const buf = Buffer.from(cleanedB64, 'base64');
+      if (buf.length < 16 || buf.length > 20 * 1024 * 1024) {
+        return sendJson(res, 400, { error: '字体文件大小超出限制（最大 20 MB）' });
+      }
+      if (!isValidFontMagic(buf)) {
+        return sendJson(res, 400, { error: '文件头不是有效的 WOFF2 / TrueType / OpenType 字体' });
+      }
+      fs.mkdirSync(CUSTOM_FONTS_DIR, { recursive: true });
+      const targetPath = path.resolve(CUSTOM_FONTS_DIR, safeName);
+      if (!targetPath.startsWith(CUSTOM_FONTS_DIR)) {
+        return sendJson(res, 403, { error: '非法字体文件名' });
+      }
+      fs.writeFileSync(targetPath, buf);
+      const meta = sanitizeCustomFontMeta(safeName, label);
+      const font = {
+        id: meta.id,
+        family: meta.familyName,
+        label: meta.label,
+        fileName: safeName,
+        url: `/fonts/custom/${encodeURIComponent(safeName)}`,
+        format: meta.format,
+        weight: '100 900',
+        isCustom: true,
+        persistent: true,
+      };
+      return sendJson(res, 200, { ok: true, font, fonts: discoverFonts() });
+    }
+
+    if (req.method === 'DELETE' && pathname.startsWith('/api/fonts/custom/')) {
+      const rawName = pathname.slice('/api/fonts/custom/'.length);
+      const safeName = safeFontFileName(rawName);
+      if (!safeName) {
+        return sendJson(res, 400, { error: '非法字体文件名' });
+      }
+      const targetPath = path.resolve(CUSTOM_FONTS_DIR, safeName);
+      if (!targetPath.startsWith(CUSTOM_FONTS_DIR)) {
+        return sendJson(res, 403, { error: 'Forbidden' });
+      }
+      if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
+      return sendJson(res, 200, { ok: true, fileName: safeName, fonts: discoverFonts() });
     }
 
     // 5. Compat Alias for Bundled Repo Geist Mono Font Route

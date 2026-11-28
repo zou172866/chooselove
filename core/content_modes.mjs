@@ -564,7 +564,12 @@ export function resolveContentContext(copyInput = {}, defaultCopy = {}, genome =
   const abstractHero = contentMode === 'pure-abstract' && !hideTitle;
   const fullBleedMedia = Boolean(copyInput?.fullBleedMedia);
   const mediaStyle = copyInput?.mediaStyle || 'original'; // original | film | duotone | muted
-  const userImage = copyInput?.userImage || '';
+  const rawUserImages = Array.isArray(copyInput?.userImages)
+    ? copyInput.userImages.filter((u) => typeof u === 'string' && u.length > 0).slice(0, 4)
+    : [];
+  const userImage = copyInput?.userImage || rawUserImages[0] || '';
+  const collageEnabled = copyInput?.collageEnabled !== false && rawUserImages.length >= 2;
+  const effectiveImages = collageEnabled ? rawUserImages : userImage ? [userImage] : [];
   const effectiveImage =
     userImage || (focalMode === 'user-image' || fullBleedMedia ? buildProceduralGalleryArtUri(pal, genome?.seed || 42) : '');
 
@@ -666,6 +671,9 @@ export function resolveContentContext(copyInput = {}, defaultCopy = {}, genome =
     fullBleedMedia,
     mediaStyle,
     userImage,
+    userImages: rawUserImages,
+    effectiveImages,
+    collageEnabled,
     effectiveImage,
     totem,
     focalGlyph,
@@ -984,5 +992,108 @@ export function extractPaletteFromRgba(rgba, width, height, name = '取自我的
     n: name,
     c: 'user-media',
     hex: [bgHex, accent1.hex, accent2.hex, inkHex],
+  };
+}
+
+/**
+ * Joint Multi-Image OKLCH Harmonized 4-Swatch Extractor (2-4 collage photos).
+ * Gives equal total weight to every photo (so larger/busier photos cannot drown others)
+ * and prefers hue-separated accents drawn from distinct photos when available.
+ */
+export function extractPaletteFromMultipleRgba(samples, name = '取自多图拼贴') {
+  const valid = (Array.isArray(samples) ? samples : [])
+    .filter((s) => s && s.rgba && s.rgba.length && s.width > 0 && s.height > 0)
+    .slice(0, 4);
+  if (!valid.length) return null;
+  if (valid.length === 1) {
+    return extractPaletteFromRgba(valid[0].rgba, valid[0].width, valid[0].height, name);
+  }
+
+  const buckets = new Map();
+  valid.forEach((sample, imgIdx) => {
+    const { rgba, width, height } = sample;
+    const totalPixels = width * height;
+    const stride = Math.max(1, Math.floor(totalPixels / 1200));
+    let opaqueCount = 0;
+    for (let i = 0; i < totalPixels; i += stride) {
+      if (rgba[i * 4 + 3] >= 140) opaqueCount++;
+    }
+    if (opaqueCount === 0) return;
+    const pxWeight = 1 / (opaqueCount * valid.length);
+    const bit = 1 << imgIdx;
+
+    for (let i = 0; i < totalPixels; i += stride) {
+      const o = i * 4;
+      if (rgba[o + 3] < 140) continue;
+      const r = rgba[o];
+      const g = rgba[o + 1];
+      const b = rgba[o + 2];
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      let rec = buckets.get(key);
+      if (!rec) {
+        rec = { r: 0, g: 0, b: 0, w: 0, n: 0, imgMask: 0 };
+        buckets.set(key, rec);
+      }
+      rec.r += r * pxWeight;
+      rec.g += g * pxWeight;
+      rec.b += b * pxWeight;
+      rec.w += pxWeight;
+      rec.n++;
+      rec.imgMask |= bit;
+    }
+  });
+
+  const swatches = [];
+  for (const rec of buckets.values()) {
+    if (rec.w <= 0) continue;
+    const r = Math.min(255, Math.max(0, Math.round(rec.r / rec.w)));
+    const g = Math.min(255, Math.max(0, Math.round(rec.g / rec.w)));
+    const b = Math.min(255, Math.max(0, Math.round(rec.b / rec.w)));
+    const hex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+    const ok = rgbToOklch(r, g, b);
+    swatches.push({ hex, r, g, b, w: rec.w, n: rec.n, imgMask: rec.imgMask, L: ok.L, C: ok.C, H: ok.H });
+  }
+  if (!swatches.length) return null;
+
+  swatches.sort((a, b) => b.w - a.w);
+  const dominant = swatches[0];
+
+  const scoreChroma = (s) => s.C * Math.log2(s.w * 2400 + 2);
+  const chromaSorted = [...swatches].sort((a, b) => scoreChroma(b) - scoreChroma(a));
+  const accent1 = chromaSorted[0] || dominant;
+
+  const hueDist = (h1, h2) => {
+    const d = Math.abs(h1 - h2) % 360;
+    return d > 180 ? 360 - d : d;
+  };
+  // Prefer a hue-separated high-chroma accent originating from a different photo in the collage
+  let accent2 =
+    chromaSorted.find((s) => s.imgMask !== accent1.imgMask && hueDist(s.H, accent1.H) >= 36 && s.C >= 0.04) ||
+    chromaSorted.find((s) => hueDist(s.H, accent1.H) >= 36 && s.C >= 0.04) ||
+    swatches[1] ||
+    dominant;
+  if (accent2.hex === accent1.hex) {
+    accent2 = { hex: shiftOklch(accent1.hex, 0.08, 0.02, 48) };
+  }
+
+  const lightest = [...swatches].sort((a, b) => b.L - a.L)[0];
+  const darkest = [...swatches].sort((a, b) => a.L - b.L)[0];
+  // Use weighted mean lightness across the collage set to anchor light vs dark canvas cleanly
+  let meanL = 0;
+  for (const s of swatches) meanL += s.L * s.w;
+  const isDarkSet = meanL < 0.44;
+  const bgHex = isDarkSet
+    ? (darkest.L < 0.28 ? darkest.hex : shiftOklch(dominant.hex, -0.22, -0.02, 0))
+    : (lightest.L > 0.78 ? lightest.hex : shiftOklch(dominant.hex, 0.24, -0.03, 0));
+  const inkHex = isDarkSet
+    ? (lightest.L > 0.76 ? lightest.hex : oklchToHex(0.94, Math.min(0.03, accent1.C), accent1.H))
+    : (darkest.L < 0.28 ? darkest.hex : oklchToHex(0.18, Math.min(0.04, accent1.C), accent1.H));
+
+  return {
+    id: `user-collage-${Date.now().toString(36).slice(-5)}`,
+    n: name,
+    c: 'user-media',
+    hex: [bgHex, accent1.hex, accent2.hex, inkHex],
+    sourceCount: valid.length,
   };
 }

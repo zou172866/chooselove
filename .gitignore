@@ -15,3 +15,10 @@ AI_REVIEW_BRIEF.md
 项目交接*.md
 .DS_Store
 Thumbs.db
+
+# User-downloaded CJK open-source fonts & custom brand fonts (keep bundled Geist Mono tracked)
+fonts/*.ttf
+fonts/*.otf
+fonts/*.woff2
+!fonts/geist-mono-variable.woff2
+fonts/custom/

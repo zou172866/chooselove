@@ -30,7 +30,7 @@ import {
 import { evaluateHarmony, harmonyAcceptProb } from './harmony.mjs';
 import { randomSynthArchetypeId, sampleDirectorCutSynthId } from './layout_synthesizer.mjs';
 
-export const APP_VERSION = '1.1.1';
+export const APP_VERSION = '1.2.0';
 
 export const LATENT_DIMS = [
   { key: 'minimalism', label: '极简留白', low: '高密丰富', high: '克制留白' },
@@ -491,6 +491,130 @@ export function exportDesignTokensCss(genome, profileName = 'ChooseLove') {
 `;
 }
 
+function yamlQuote(val) {
+  const s = String(val ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+  return `"${s}"`;
+}
+
+function buildDesignFrontmatter({ profile, hero, pal, arch, font, pCode, srefCode, weights }) {
+  const dimLines = LATENT_DIMS.map((d, i) => `  ${d.key}: ${Number((weights[i] || 0).toFixed(4))}`).join('\n');
+  const lines = [
+    '---',
+    'schema: chooselove.design.v1',
+    'generator: ChooseLove',
+    `version: ${yamlQuote(APP_VERSION)}`,
+    `profile_id: ${yamlQuote(profile.id || 'default')}`,
+    `profile_name: ${yamlQuote(profile.name || 'My Taste Profile')}`,
+    `rounds: ${Number(profile.rounds || 0)}`,
+    `profile_code: ${yamlQuote(pCode)}`,
+    `sref_code: ${yamlQuote(srefCode)}`,
+    `color_mode: ${yamlQuote(pal.colorMode || hero.colorMode || 'auto')}`,
+    'palette:',
+    `  id: ${yamlQuote(hero.palette?.id || 'custom')}`,
+    `  bg: ${yamlQuote(pal.bg)}`,
+    `  surface: ${yamlQuote(pal.surface)}`,
+    `  ink: ${yamlQuote(pal.ink)}`,
+    `  accent1: ${yamlQuote(pal.accent1)}`,
+    `  accent2: ${yamlQuote(pal.accent2)}`,
+    `  accent3: ${yamlQuote(pal.accent3)}`,
+    `  is_dark: ${pal.isDark ? 'true' : 'false'}`,
+    `  apca_lc: ${Number(pal.contrastAudit?.inkOnBgLc ?? 0)}`,
+    `  wcag_ratio: ${Number(pal.contrastAudit?.inkOnBgWcag ?? 0)}`,
+    'archetype:',
+    `  id: ${yamlQuote(arch.id)}`,
+    `  name: ${yamlQuote(arch.name)}`,
+    `  grammar: ${yamlQuote(arch.grammar || 'G1')}`,
+    `  topology: ${yamlQuote(arch.topology || 'top-title')}`,
+    'material:',
+    `  skin_id: ${yamlQuote(hero.skinId || 'matte-clean')}`,
+    `  skin_intensity: ${Number((hero.skinIntensity ?? 0.72).toFixed(2))}`,
+    `  art_layer_id: ${yamlQuote(hero.artLayerId || 'clean-none')}`,
+    `  art_placement: ${yamlQuote(hero.artPlacement || 'auto')}`,
+    `  art_opacity: ${Number((hero.artOpacity ?? 0.62).toFixed(2))}`,
+    'typography:',
+    `  font_id: ${yamlQuote(font.id)}`,
+    `  font_name: ${yamlQuote(font.name)}`,
+    `  font_family: ${yamlQuote(font.family)}`,
+    `  mono_family: ${yamlQuote(font.monoFamily)}`,
+    `  typo_mode: ${yamlQuote(hero.typoMode || 'classic-horizontal')}`,
+    `  is_custom: ${font.isCustom ? 'true' : 'false'}`,
+    '  allow_fake_italic: false',
+    'geometry:',
+    `  radius_px: ${Math.round(hero.radius ?? 16)}`,
+    `  stroke_width_px: ${Number((hero.strokeWidth ?? 3.2).toFixed(1))}`,
+    `  density: ${Number((hero.density ?? 0.5).toFixed(2))}`,
+    'safe_zones:',
+    '  aspect_9_16_y_min: 138',
+    '  aspect_9_16_y_max: 796',
+    '  aspect_16_9_br_clear_px: 112',
+    '  progress_bar_allowed: false',
+    'dimensions:',
+    dimLines,
+    '---',
+  ];
+  return lines.join('\n');
+}
+
+function parseYamlScalar(raw) {
+  const s = String(raw || '').trim();
+  if (s === 'true') return true;
+  if (s === 'false') return false;
+  if (s === 'null' || s === '~') return null;
+  if (s.startsWith('"') && s.endsWith('"') && s.length >= 2) {
+    try {
+      return JSON.parse(s);
+    } catch {
+      return s.slice(1, -1);
+    }
+  }
+  if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) {
+    return s.slice(1, -1).replace(/''/g, "'");
+  }
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) {
+    return Number(s);
+  }
+  return s;
+}
+
+/**
+ * Zero-dependency parser for the standard YAML Frontmatter emitted by `exportDesignMarkdown()`.
+ * Intended for downstream Remotion / cover batch scripts and automated round-trip tests.
+ */
+export function parseDesignMarkdownFrontmatter(markdown) {
+  const text = String(markdown || '').replace(/\r\n/g, '\n');
+  if (!text.startsWith('---\n')) return null;
+  const endIdx = text.indexOf('\n---\n', 4);
+  const tailEnd = endIdx < 0 && text.endsWith('\n---') ? text.length - 4 : endIdx;
+  if (tailEnd < 0) return null;
+
+  const block = text.slice(4, tailEnd);
+  const out = {};
+  let currentSection = null;
+
+  for (const line of block.split('\n')) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    const indentMatch = line.match(/^(\s*)([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (!indentMatch) continue;
+    const [, indent, key, rest] = indentMatch;
+    if (indent.length === 0) {
+      if (rest === '') {
+        out[key] = {};
+        currentSection = out[key];
+      } else {
+        out[key] = parseYamlScalar(rest);
+        currentSection = null;
+      }
+    } else if (currentSection) {
+      currentSection[key] = parseYamlScalar(rest);
+    }
+  }
+  return out;
+}
+
 export function exportDesignMarkdown(profile, topGenomes = []) {
   const weights = profile.weights || new Array(DIM_COUNT).fill(0);
   const pCode = encodeProfileCode(profile);
@@ -503,6 +627,8 @@ export function exportDesignMarkdown(profile, topGenomes = []) {
   const skin = MATERIAL_SKIN_MAP.get(hero.skinId);
   const art = getArtLayer(hero.artLayerId);
   const font = getFontPersonality(hero.fontId);
+  const srefCode = encodeSrefCode(hero);
+  const frontmatter = buildDesignFrontmatter({ profile, hero, pal, arch, font, pCode, srefCode, weights });
 
   const dimRows = rankedDims
     .map((d) => {
@@ -528,12 +654,14 @@ export function exportDesignMarkdown(profile, topGenomes = []) {
     .map(([k, v]) => `\`${k}\` (${v >= 0 ? '+' : ''}${v.toFixed(2)})`)
     .join(' · ');
 
-  return `# DESIGN.md · ${profile.name || 'My Taste Profile'}（由 ChooseLove v${APP_VERSION} 生成）
+  return `${frontmatter}
+
+# DESIGN.md · ${profile.name || 'My Taste Profile'}（由 ChooseLove v${APP_VERSION} 生成）
 
 > **给 AI 设计/编程助手的直接指令**：以下审美宪法由用户在本地通过 ${profile.rounds || 0} 轮精确 Laplace 重拟合贝叶斯进化收敛得出。生成封面、海报、Web UI 或视频包装时，请严格遵守以下视觉 DNA、色值边界、开源字体与防裁切规则。
 
 - **便携档案短码**：\`${pCode}\`
-- **代表风格短码**：\`${encodeSrefCode(hero)}\`
+- **代表风格短码**：\`${srefCode}\`
 - **已完成进化轮数**：${profile.rounds || 0} 轮${profile.rbfCenters?.length ? ` · 已捕获 ${profile.rbfCenters.length} 个多峰审美原型` : ''}
 ${topResiduals ? `- **显著单品偏爱残差**：${topResiduals}\n` : ''}
 ## 1. 12 维审美倾向坐标（按显著性排序）

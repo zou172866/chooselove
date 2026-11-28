@@ -1,5 +1,5 @@
 /**
- * ChooseLove v1.1.1 Full Automated Verification Suite (test/core.test.mjs)
+ * ChooseLove v1.2.0 Full Automated Verification Suite (test/core.test.mjs)
  * Runs natively via `node --test test/core.test.mjs` (0 external test frameworks).
  *
  * Covers EVERY P0 (#1-#7), P1 (#8-#14), and P2 quantitative gate from the deep review:
@@ -20,6 +20,7 @@ import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -28,6 +29,13 @@ import {
   minifyHtmlSafe,
   transpileModuleToFactory,
 } from '../scripts/build_standalone.mjs';
+import { findSystemChromiumExecutable } from '../scripts/cdp_browser.mjs';
+import {
+  FONT_CATALOG,
+  isValidFontMagic,
+  extractFontFromZip,
+  runFontSetup,
+} from '../scripts/download_fonts.mjs';
 
 import { PALETTES_BUNDLE } from '../data/palettes_bundle.mjs';
 import {
@@ -47,6 +55,11 @@ import { evaluateHarmony, ARCHETYPE_HARMONY_TAGS } from '../core/harmony.mjs';
 import { MACRO_GRAMMARS, grammarEntropy } from '../core/grammars.mjs';
 import {
   FONT_PERSONALITIES,
+  getFontPersonality,
+  getAllFontPersonalities,
+  sanitizeCustomFontMeta,
+  registerCustomFontPersonality,
+  unregisterCustomFontPersonality,
   panguSpacing,
   balanceHeadline,
   splitHeadlinePunch,
@@ -59,6 +72,7 @@ import {
   CONTENT_MODES,
   FOCAL_ART_TOTEMS,
   extractPaletteFromRgba,
+  extractPaletteFromMultipleRgba,
 } from '../core/content_modes.mjs';
 import {
   SYNTH_PARTITIONS,
@@ -103,6 +117,7 @@ import { renderCoverFragment, renderCoverDocument, ASPECT_SPECS } from '../core/
 import {
   APP_VERSION,
   DIM_COUNT,
+  LATENT_DIMS,
   ART_PLACEMENTS,
   createGenome,
   randomGenome,
@@ -114,6 +129,7 @@ import {
   decodeProfileCode,
   exportDesignTokensCss,
   exportDesignMarkdown,
+  parseDesignMarkdownFrontmatter,
 } from '../core/genome.mjs';
 import {
   createTasteProfile,
@@ -1252,4 +1268,257 @@ test('14. Standalone Bundler Lexer Minifier & APP_VERSION Single-Source Sync (v1
   const minHtml = minifyHtmlSafe(sampleHtml);
   assert.ok(!minHtml.includes('remove me'));
   assert.ok(minHtml.includes('<pre>line 1\n    indented line 2</pre>'), '<pre> content preserved verbatim');
+});
+
+test('15. DESIGN.md Standard YAML Frontmatter Schema & Zero-Dep Round-Trip (v1.2.0 B1)', () => {
+  const prof = createTasteProfile({ id: 'remotion-bridge', name: 'Brand "Alpha": Studio' });
+  prof.rounds = 42;
+  prof.weights = [0.62, -0.35, 0.48, -0.21, 0.14, 0.55, -0.44, 0.33, 0.71, -0.18, 0.27, 0.41];
+  const hero = createGenome({
+    seed: 12026,
+    archetypeId: 'os-alert',
+    skinId: 'matte-clean',
+    artLayerId: 'pixel-grid',
+    palette: PALETTES_BUNDLE.palettes[0],
+    fontId: 'source-sans',
+  });
+
+  const md = exportDesignMarkdown(prof, [hero]);
+  assert.ok(md.startsWith('---\nschema: chooselove.design.v1\n'), 'DESIGN.md must begin with standard YAML Frontmatter');
+  assert.ok(md.includes(`\n# DESIGN.md · Brand "Alpha": Studio（由 ChooseLove v${APP_VERSION} 生成）`), 'Markdown title preserved after frontmatter');
+
+  const fm = parseDesignMarkdownFrontmatter(md);
+  assert.ok(fm, 'YAML Frontmatter parsed cleanly');
+  assert.equal(fm.schema, 'chooselove.design.v1');
+  assert.equal(fm.generator, 'ChooseLove');
+  assert.equal(fm.version, APP_VERSION);
+  assert.equal(fm.profile_id, 'remotion-bridge');
+  assert.equal(fm.profile_name, 'Brand "Alpha": Studio');
+  assert.equal(fm.rounds, 42);
+  assert.ok(String(fm.profile_code).startsWith('--p '));
+  assert.ok(String(fm.sref_code).startsWith('--sref '));
+
+  assert.match(fm.palette.bg, /^#[0-9A-F]{6}$/i);
+  assert.match(fm.palette.ink, /^#[0-9A-F]{6}$/i);
+  assert.match(fm.palette.accent1, /^#[0-9A-F]{6}$/i);
+  assert.ok(typeof fm.palette.apca_lc === 'number' && fm.palette.apca_lc > 0);
+  assert.ok(typeof fm.palette.wcag_ratio === 'number' && fm.palette.wcag_ratio >= 3.0);
+
+  assert.equal(fm.archetype.id, 'os-alert');
+  assert.equal(fm.material.skin_id, 'matte-clean');
+  assert.equal(fm.typography.font_id, 'source-sans');
+  assert.equal(fm.typography.allow_fake_italic, false);
+  assert.equal(fm.safe_zones.aspect_9_16_y_min, 138);
+  assert.equal(fm.safe_zones.aspect_9_16_y_max, 796);
+  assert.equal(fm.safe_zones.aspect_16_9_br_clear_px, 112);
+  assert.equal(fm.safe_zones.progress_bar_allowed, false);
+
+  LATENT_DIMS.forEach((d, idx) => {
+    assert.ok(
+      Math.abs(fm.dimensions[d.key] - prof.weights[idx]) < 1e-3,
+      `Frontmatter dimension ${d.key} mismatch: ${fm.dimensions[d.key]} vs ${prof.weights[idx]}`
+    );
+  });
+
+  // Verify standalone transpilation preserves Frontmatter delimiters & multiline newlines in core/genome.mjs
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const genomeSrc = fs.readFileSync(path.join(rootDir, 'core/genome.mjs'), 'utf8');
+  const transpiled = transpileModuleToFactory('core/genome.mjs', genomeSrc, { minify: true });
+  assert.ok(transpiled.includes('schema: chooselove.design.v1'), 'Bundled genome.mjs preserves frontmatter schema');
+});
+
+test('16. Custom Brand Font Isolation, Render Override & Zero Fake Italic (v1.2.0 B2)', () => {
+  const staticCountBefore = FONT_PERSONALITIES.length;
+  const meta = sanitizeCustomFontMeta('Acme_Display-Black.woff2');
+  assert.equal(meta.id, 'custom-acme-display-black');
+  assert.equal(meta.format, 'woff2');
+  assert.ok(meta.familyName.startsWith('CLBrand '));
+
+  const registered = registerCustomFontPersonality({
+    id: meta.id,
+    label: meta.label,
+    familyName: meta.familyName,
+    fileName: 'Acme_Display-Black.woff2',
+    format: meta.format,
+    persistent: true,
+  });
+
+  try {
+    assert.ok(registered && registered.isCustom);
+    // Static FONT_PERSONALITIES must remain untouched so baseline random seeds never shift
+    assert.equal(FONT_PERSONALITIES.length, staticCountBefore);
+    assert.equal(getAllFontPersonalities().length, staticCountBefore + 1);
+    assert.equal(getFontPersonality(meta.id).id, meta.id);
+
+    const g = createGenome({
+      seed: 909,
+      archetypeId: 'os-alert',
+      palette: PALETTES_BUNDLE.palettes[0],
+      fontId: meta.id,
+      typoMode: 'editorial-pair',
+    });
+    const frag = renderCoverFragment(g, { title: '品牌字体实时生效' }, { aspect: '3:4', uid: 'bf1' });
+    assert.ok(frag.css.includes(meta.familyName), 'Custom brand font family injected in cover CSS');
+    assert.ok(frag.css.includes('font-synthesis: none !important'), 'Zero fake CJK italic enforced for custom brand fonts');
+    assert.ok(frag.css.includes('font-style: normal !important'), 'Normal font-style enforced for custom brand fonts');
+
+    const md = exportDesignMarkdown(createTasteProfile({ id: 'bf-prof', name: '品牌测试' }), [g]);
+    const fm = parseDesignMarkdownFrontmatter(md);
+    assert.equal(fm.typography.font_id, meta.id);
+    assert.equal(fm.typography.is_custom, true);
+  } finally {
+    unregisterCustomFontPersonality(meta.id);
+  }
+  assert.equal(FONT_PERSONALITIES.length, staticCountBefore);
+  assert.equal(getAllFontPersonalities().length, staticCountBefore);
+});
+
+test('17. 8D Synthesizer Multi-Photo Collage Slots & Joint Multi-Image OKLCH Extraction (v1.2.0 B3)', () => {
+  // Build 3 distinct synthetic 24x24 RGBA image buffers (coral, cobalt, cream-sage)
+  const makeSolidRgba = (r, g, b, r2, g2, b2) => {
+    const buf = new Uint8ClampedArray(24 * 24 * 4);
+    for (let y = 0; y < 24; y++) {
+      for (let x = 0; x < 24; x++) {
+        const o = (y * 24 + x) * 4;
+        const alt = (x + y) % 3 === 0;
+        buf[o] = alt ? r2 : r;
+        buf[o + 1] = alt ? g2 : g;
+        buf[o + 2] = alt ? b2 : b;
+        buf[o + 3] = 255;
+      }
+    }
+    return { rgba: buf, width: 24, height: 24 };
+  };
+
+  const samples = [
+    makeSolidRgba(245, 240, 232, 232, 86, 62),   // warm paper + coral
+    makeSolidRgba(24, 42, 92, 46, 128, 240),     // deep navy + cobalt
+    makeSolidRgba(236, 242, 232, 34, 168, 118),  // mist + emerald
+  ];
+  const jointPal = extractPaletteFromMultipleRgba(samples, '测试三图拼贴');
+  assert.ok(jointPal && Array.isArray(jointPal.hex) && jointPal.hex.length === 4);
+  assert.equal(jointPal.sourceCount, 3);
+  for (const hx of jointPal.hex) {
+    assert.match(hx, /^#[0-9A-F]{6}$/i);
+  }
+  assert.notEqual(jointPal.hex[1], jointPal.hex[2], 'Joint multi-image palette should produce distinct accents');
+
+  const fakeImgs = [
+    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect fill="red" width="4" height="4"/></svg>',
+    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect fill="blue" width="4" height="4"/></svg>',
+    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect fill="green" width="4" height="4"/></svg>',
+    'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect fill="gold" width="4" height="4"/></svg>',
+  ];
+
+  // Exhaustively verify ALL 12 synthesizer partitions render >= 2 clipped photo slots for 2, 3, and 4 photos
+  for (const part of SYNTH_PARTITIONS) {
+    for (const count of [2, 3, 4]) {
+      const synthId = encodeSynthSpec({
+        partition: part.id,
+        placement: 'top-focal-bot-hero',
+        frame: 'swiss-hairline',
+        rhythm: 'editorial-paper',
+        scale: 'balanced-62',
+        ornament: 'none',
+        variant: 2,
+        surface: 'cardless-air',
+        lighting: 'none',
+      });
+      const g = createGenome({ seed: 777 + count, archetypeId: synthId, palette: jointPal });
+      const frag = renderCoverFragment(
+        g,
+        {
+          contentMode: 'media-showcase',
+          focalMode: 'user-image',
+          title: '多图拼贴测试',
+          userImage: fakeImgs[0],
+          userImages: fakeImgs.slice(0, count),
+          collageEnabled: true,
+        },
+        { aspect: '3:4', uid: `col_${part.id.slice(0, 4)}_${count}` }
+      );
+      const m = frag.html.match(/data-collage-slots="(\d+)"/);
+      assert.ok(m, `Partition ${part.id} (${count} imgs) missing data-collage-slots attribute`);
+      const renderedSlots = Number(m[1]);
+      assert.ok(renderedSlots >= 2 && renderedSlots <= count, `Partition ${part.id} expected 2..${count} slots, got ${renderedSlots}`);
+      assert.ok(frag.html.includes('<clipPath id="cl-pc-'), `Partition ${part.id} must emit clipPath photo masks`);
+      assert.ok(frag.html.includes('backdrop-filter:blur(12px)'), `Airy surface ${part.id} must apply frosted readability scrim over collage`);
+      assert.ok(!frag.html.includes('class="cl-focal-media"'), 'Redundant single focal photo card suppressed during user-image collage');
+    }
+  }
+
+  // Verify classic 87 archetype remains unaffected (single-image mode)
+  const classicG = createGenome({ seed: 101, archetypeId: 'os-alert', palette: jointPal });
+  const classicFrag = renderCoverFragment(
+    classicG,
+    { contentMode: 'media-showcase', focalMode: 'user-image', userImage: fakeImgs[0], userImages: fakeImgs.slice(0, 3), collageEnabled: true },
+    { aspect: '3:4', uid: 'cls_col' }
+  );
+  assert.ok(!classicFrag.html.includes('data-collage-slots='), 'Classic 87 archetypes must stay untouched by synthesizer collage');
+});
+
+test('18. Zero-Dep CDP Executable Discovery & Open-Source Font Downloader Offline Integrity (v1.2.0 B1/B2)', async () => {
+  // 1) CDP detector handles invalid env path cleanly and returns null when platform has no candidates
+  const noneFound = findSystemChromiumExecutable({ CHOOSELOVE_CHROME_PATH: '/nonexistent/chrome_fake_bin', PATH: '' }, 'sunos');
+  assert.equal(noneFound, null);
+
+  // 2) Font catalog has all 5 SIL OFL 1.1 CJK fonts and every targetFile satisfies its server.mjs discovery regex
+  assert.equal(FONT_CATALOG.length, 5);
+  for (const item of FONT_CATALOG) {
+    assert.equal(item.license, 'SIL OFL 1.1');
+    assert.ok(item.matchRegex.test(item.targetFile), `targetFile ${item.targetFile} must match ${item.matchRegex}`);
+    assert.ok(Array.isArray(item.sources) && item.sources.length >= 2, `Font ${item.id} must define mirror fallback sources`);
+  }
+
+  // 3) Pure-Node ZIP extractor handles Deflate-compressed OpenType payload without external unzip tools
+  const fakeOtf = Buffer.alloc(64);
+  fakeOtf.write('OTTO', 0, 'ascii');
+  assert.equal(isValidFontMagic(fakeOtf), true);
+  assert.equal(isValidFontMagic(Buffer.from('not-a-font-file-at-all')), false);
+
+  const entryName = Buffer.from('fonts/SmileySans-Oblique.ttf', 'utf8');
+  const compData = zlib.deflateRawSync(fakeOtf);
+  // Build minimal valid ZIP (Local File Header + compressed payload + Central Directory + EOCD)
+  const lfh = Buffer.alloc(30 + entryName.length);
+  lfh.writeUInt32LE(0x04034b50, 0);
+  lfh.writeUInt16LE(20, 4);
+  lfh.writeUInt16LE(8, 8); // deflate
+  lfh.writeUInt32LE(compData.length, 18);
+  lfh.writeUInt32LE(fakeOtf.length, 22);
+  lfh.writeUInt16LE(entryName.length, 26);
+  entryName.copy(lfh, 30);
+
+  const cdOffset = lfh.length + compData.length;
+  const cdh = Buffer.alloc(46 + entryName.length);
+  cdh.writeUInt32LE(0x02014b50, 0);
+  cdh.writeUInt16LE(20, 4);
+  cdh.writeUInt16LE(20, 6);
+  cdh.writeUInt16LE(8, 10); // deflate
+  cdh.writeUInt32LE(compData.length, 20);
+  cdh.writeUInt32LE(fakeOtf.length, 24);
+  cdh.writeUInt16LE(entryName.length, 28);
+  cdh.writeUInt32LE(0, 42); // local header offset
+  entryName.copy(cdh, 46);
+
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(cdh.length, 12);
+  eocd.writeUInt32LE(cdOffset, 16);
+
+  const syntheticZip = Buffer.concat([lfh, compData, cdh, eocd]);
+  const extracted = extractFontFromZip(syntheticZip, /SmileySans-Oblique\.ttf$/i);
+  assert.equal(extracted.entryName, 'SmileySans-Oblique.ttf');
+  assert.equal(Buffer.compare(extracted.data, fakeOtf), 0);
+
+  // 4) Offline --dry-run executes cleanly with zero network I/O
+  const logs = [];
+  const dryRes = await runFontSetup(['--dry-run', '--only', 'source-sans,smiley-sans'], {
+    fontsDir: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'out', '__nonexistent_fonts_dir__'),
+    logger: { log: (m) => logs.push(m), error: (m) => logs.push(m) },
+  });
+  assert.equal(dryRes.mode, 'dry-run');
+  assert.equal(dryRes.items.length, 2);
+  assert.ok(dryRes.items.every((r) => r.status === 'dry-run'));
 });

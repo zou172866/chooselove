@@ -56,12 +56,14 @@
 
       <div class="cl-expr-actions">
         <input id="input-expr-image" type="file" accept="image/*" multiple style="display:none;"/>
-        <button id="btn-expr-upload" class="cl-mini-btn cl-mini-sky" title="上传本地图片，或直接拖拽/Ctrl+V 粘贴任意图片">＋ 传图 / 粘贴</button>
-        <button id="btn-expr-extract-pal" class="cl-mini-btn" style="display:none;" title="从当前上传的图片自动提取和谐 4 色板并锁色刷 87 套排版">吸图配色</button>
+        <input id="input-expr-font" type="file" accept=".woff2,.ttf,.otf" multiple style="display:none;"/>
+        <button id="btn-expr-upload" class="cl-mini-btn cl-mini-sky" title="上传 1–4 张本地图片（2–4 张自动触发 8 维合成器多图拼贴），或直接拖拽 / Ctrl+V 粘贴">＋ 传图 / 拼贴</button>
+        <button id="btn-expr-font" class="cl-mini-btn" title="拖入或上传 .woff2 / .ttf / .otf 自定义品牌字体，实时应用到 87 套骨架与 8 维合成器">＋ 品牌字体</button>
+        <button id="btn-expr-extract-pal" class="cl-mini-btn" style="display:none;" title="从当前单图或 2–4 张拼贴组图联合提取和谐 OKLCH 4 色板并锁色刷全库">吸图配色</button>
         <button id="btn-expr-cycle" class="cl-mini-btn" title="切换当前模式的矢量意象图腾或题材预设">↻ 换意象</button>
         <button id="btn-expr-notext" class="cl-mini-btn" title="隐藏标题，呈现纯粹无字画面">无字纯画面</button>
         <button id="btn-expr-fullbleed" class="cl-mini-btn" title="将图片平铺为整张画面的沉浸式全幅底图">全幅底图</button>
-        <button id="btn-expr-drawer" class="cl-mini-btn" title="展开自由调节槽位：主视觉类型、滤镜、标题与单字">精细调节 ▾</button>
+        <button id="btn-expr-drawer" class="cl-mini-btn" title="展开自由调节槽位：主视觉类型、滤镜、品牌字体、标题与拼贴槽位">精细调节 ▾</button>
       </div>
     </div>
 
@@ -99,11 +101,18 @@
           <span>单字 / 数字</span>
           <input id="expr-focal-text" class="cl-input-sm" placeholder="光 / 46%"/>
         </label>
+        <label class="cl-expr-field">
+          <span>锁定字体 / 品牌字体</span>
+          <select id="expr-font-select" class="cl-select-sm">
+            <option value="">自动分配开源字体</option>
+          </select>
+        </label>
         <label class="cl-expr-check">
           <input id="expr-hide-chrome" type="checkbox" checked/>
           <span>隐藏促销按钮/杂标</span>
         </label>
       </div>
+      <div id="expr-font-chips" class="cl-expr-fonts" style="display:none;"></div>
       <div id="expr-media-thumbs" class="cl-expr-thumbs" style="display:none;"></div>
     </div>
 
