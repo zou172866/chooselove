@@ -3,7 +3,8 @@
 > **本地零 Token 消耗、零运行期第三方依赖、原创实现 + 开源可商用字体的视觉审美进化与导演直觉无限排版工作室**  
 > Local zero-token visual aesthetic evolution console & Director's Mind parametric layout studio — pick what you love across 87 handcrafted archetypes + an 8-axis Director's Mind infinite layout synthesizer (`4,608,000` structures × 36 discrete variant seeds), converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
 
-[![Version](https://img.shields.io/badge/Version-1.1.0-ff69b4.svg)](#)
+[![Version](https://img.shields.io/badge/Version-1.1.1-ff69b4.svg)](#)
+[![CI](https://github.com/zou172866/chooselove/actions/workflows/ci.yml/badge.svg)](https://github.com/zou172866/chooselove/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-green.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/Runtime%20Dependencies-0-brightgreen.svg)](#)
@@ -130,10 +131,10 @@ ChooseLove 保持运行期零第三方依赖，所有核心渲染与算法均为
 - **生成艺术与数学物理**：`qrohlf/trianglify`、`btmills/geopattern`、`Shpigford/dither`、`evoluteur/sashiko-maker`、`evoluteur/kumiko-maker`、`evoluteur/islamic-patterns`、`evoluteur/labyrinth-maker`、`prabinpebam/guilloche`、`apaleyes/penrose-tiling`、`dmackinnon1/chladni`、`dni/phyllotaxis-svg-generator`、`doersino/cellular-automata-posters`
 - **免费商用开源字体与中文排版**：`adobe-fonts/source-han-sans`、`adobe-fonts/source-han-serif`、`atelier-anchor/smiley-sans`、`lxgw/LxgwWenKai`、`subframe7536/maple-font`、`vercel/geist-font`、`vinta/pangu.js`
 
-> **色板数据来源说明**：`data/palettes_bundle.*` 由 `scripts/fetch_palettes.mjs` 从上述开源仓库整理而来，各上游数据集遵循其各自许可（例如 `nice-color-palettes` 的数据源自 COLOURlovers 社区）。纯色值组合一般不构成受保护作品，但如用于商业分发，请自行核对上游许可并保留署名。
+> **色板数据来源与合规署名**：`data/palettes_bundle.*` 由 `scripts/fetch_palettes.mjs` 从上述开源仓库整理而来，完整的随仓字体许可（SIL OFL 1.1）、17 组上游色库来源与商用尽调提示详见 [**`NOTICE.md`**](./NOTICE.md)。
 
 ---
 
 ## License
 
-[MIT](./LICENSE) © ChooseLove Contributors
+[MIT](./LICENSE) © ChooseLove Contributors · Third-party notices: [`NOTICE.md`](./NOTICE.md)

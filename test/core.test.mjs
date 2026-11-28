@@ -1,5 +1,5 @@
 /**
- * ChooseLove v1.1.0 Full Automated Verification Suite (test/core.test.mjs)
+ * ChooseLove v1.1.1 Full Automated Verification Suite (test/core.test.mjs)
  * Runs natively via `node --test test/core.test.mjs` (0 external test frameworks).
  *
  * Covers EVERY P0 (#1-#7), P1 (#8-#14), and P2 quantitative gate from the deep review:
@@ -18,6 +18,16 @@
 
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  stripJsSafe,
+  minifyCssSafe,
+  minifyHtmlSafe,
+  transpileModuleToFactory,
+} from '../scripts/build_standalone.mjs';
 
 import { PALETTES_BUNDLE } from '../data/palettes_bundle.mjs';
 import {
@@ -91,6 +101,7 @@ import {
 } from '../core/archetypes/index.mjs';
 import { renderCoverFragment, renderCoverDocument, ASPECT_SPECS } from '../core/cover_renderer.mjs';
 import {
+  APP_VERSION,
   DIM_COUNT,
   ART_PLACEMENTS,
   createGenome,
@@ -715,7 +726,7 @@ test('8. Lossless v2 --sref & --p Round-Trip, Hybridization & DESIGN.md / CSS To
   const md = exportDesignMarkdown(prof, [gA, gB]);
   assert.ok(
     md.includes('# DESIGN.md') &&
-      md.includes('ChooseLove v1.1.0') &&
+      md.includes(`ChooseLove v${APP_VERSION}`) &&
       !md.includes('ChooseLove v2.0') &&
       md.includes('--p CLP1_') &&
       md.includes('100% 免费商用开源字体')
@@ -1150,4 +1161,95 @@ test('13. v1.1 Director Mind Layer: 5 Cardless/Bleed Surfaces, 5 Cinematic Light
     medianMs <= 3.0,
     `Director Cut median latency ${medianMs.toFixed(2)}ms/round (batches: ${batchMs.map((x) => x.toFixed(2)).join(', ')}) exceeded 3.0ms budget`
   );
+});
+
+test('14. Standalone Bundler Lexer Minifier & APP_VERSION Single-Source Sync (v1.1.1 P2)', () => {
+  // 1) package.json version must stay strictly aligned with APP_VERSION
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+  assert.equal(APP_VERSION, pkg.version, `APP_VERSION (${APP_VERSION}) drifted from package.json (${pkg.version})`);
+
+  // 2) stripJsSafe preserves URLs, comments inside strings/templates, nested ${...}, division vs regex, ASI & unary ops
+  const sampleJs = `
+    // top comment
+    const url = "https://example.com//a/*keep*/b";
+    const single = 'http://foo/*bar*/baz';
+    const ratio = (120 / 6) / 2;
+    const propDiv = obj.default / 4;
+    const decTernary = cond ? .5 : 1;
+    let countdown = 3;
+    while (countdown-- > 0) {}
+    const re1 = /foo\\/bar[\\/]baz/gi;
+    function check(s) {
+      if (s.length > 0) /hello\\/world/i.test(s);
+      /* multiline block comment
+         must preserve line break for ASI */
+      return /* inline */ (
+        ratio + /* keep unary sep */ +1 - /* keep minus sep */ -2 + decTernary
+      );
+    }
+    const tpl = \`PORTRA 400 // \${url} /* keep */ \${
+      cond ? \`<div class="a">
+        <span>\${single}</span>
+      </div>\` : ''
+    }\`;
+    const plainMd = \`# Title
+    - line 1
+    - line 2\`;
+  `;
+  const strippedDefault = stripJsSafe(sampleJs, { compactMarkupTemplates: false });
+  assert.ok(!strippedDefault.includes('top comment'));
+  assert.ok(!strippedDefault.includes('multiline block comment'));
+  assert.ok(strippedDefault.includes('"https://example.com//a/*keep*/b"'));
+  assert.ok(strippedDefault.includes("'http://foo/*bar*/baz'"));
+  assert.ok(strippedDefault.includes('/foo\\/bar[\\/]baz/gi'));
+  assert.ok(strippedDefault.includes('PORTRA 400 // ${url} /* keep */'));
+  assert.ok(strippedDefault.includes('# Title\n    - line 1\n    - line 2'), 'Non-markup template newlines must stay untouched');
+  assert.ok(strippedDefault.includes('++') === false && strippedDefault.includes('+ +1'), 'Must not glue + + into ++');
+  assert.ok(strippedDefault.includes('- -2'), 'Must not glue - - into --');
+  assert.ok(strippedDefault.includes('countdown-- >0') || strippedDefault.includes('countdown-- > 0'), 'Must not glue -- > into -->');
+  assert.ok(strippedDefault.includes('? .5'), 'Must preserve space in `? .5`');
+  assert.doesNotThrow(() => new Function('obj', 'cond', strippedDefault), 'Stripped JS must compile cleanly');
+
+  const strippedMarkup = stripJsSafe(sampleJs, { compactMarkupTemplates: true });
+  assert.ok(strippedMarkup.includes('# Title\n    - line 1\n    - line 2'), 'Plain-text templates stay untouched even when markup compaction is enabled');
+  assert.ok(!strippedMarkup.includes('<div class="a">\n        <span>'), 'HTML markup template indentation should be compacted');
+  assert.doesNotThrow(() => new Function('obj', 'cond', strippedMarkup), 'Markup-compacted JS must compile cleanly');
+
+  // 3) core/genome.mjs must preserve DESIGN.md multiline structure when transpiled
+  const genomeSrc = fs.readFileSync(path.join(rootDir, 'core/genome.mjs'), 'utf8');
+  const genomeFactory = transpileModuleToFactory('core/genome.mjs', genomeSrc, { minify: true });
+  assert.ok(genomeFactory.includes('# DESIGN.md · '), 'DESIGN.md template preserved');
+  assert.ok(genomeFactory.includes('\n## 1. '), 'DESIGN.md section newlines preserved in genome.mjs');
+  assert.doesNotThrow(() => new Function(`return {${genomeFactory}};`), 'Transpiled core/genome.mjs must compile cleanly');
+
+  // 4) minifyCssSafe protects calc() spacing, quoted strings, descendant selectors & @media queries
+  const sampleCss = `
+    /* header comment */
+    @media (max-width: 1080px) {
+      html[data-theme="light"] .cl-chip {
+        content: "/* keep */ a   b; }";
+        width: calc(100% - 16px);
+        margin: 0 auto;
+      }
+    }
+  `;
+  const minCss = minifyCssSafe(sampleCss);
+  assert.ok(!minCss.includes('header comment'));
+  assert.ok(minCss.includes('content:"/* keep */ a   b; }"'), 'CSS string literal preserved verbatim');
+  assert.ok(minCss.includes('calc(100% - 16px)'), 'calc() operator spacing preserved');
+  assert.ok(minCss.includes('html[data-theme="light"] .cl-chip'), 'Descendant selector space preserved');
+  assert.ok(minCss.includes('@media (max-width:1080px)'), '@media spacing preserved');
+
+  // 5) minifyHtmlSafe strips HTML comments while preserving <pre> whitespace
+  const sampleHtml = `
+    <!-- remove me -->
+    <div class="box">
+      <pre>line 1
+    indented line 2</pre>
+    </div>
+  `;
+  const minHtml = minifyHtmlSafe(sampleHtml);
+  assert.ok(!minHtml.includes('remove me'));
+  assert.ok(minHtml.includes('<pre>line 1\n    indented line 2</pre>'), '<pre> content preserved verbatim');
 });
