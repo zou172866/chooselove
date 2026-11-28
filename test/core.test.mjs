@@ -326,11 +326,11 @@ test('3. Soft Aesthetic Harmony Prior: B2 Matrix Checks & T=0.35 / T=1.5 Samplin
   assert.ok(hybHigh / N >= 0.15, `Hybrid (T=1.5) high-hybrid rate ${(hybHigh / N * 100).toFixed(1)}% must be >= 15%`);
 });
 
-test('4. Exhaustive 87 Archetypes x 4 Aspects x 10 Grammars x 7 Topologies + 56 Art Layers + 5 Placements + 9 Skins (v1.0)', () => {
+test('4. Exhaustive 105 Archetypes x 4 Aspects x 10 Grammars x 7 Topologies + 56 Art Layers + 5 Placements + 9 Skins (v1.3)', () => {
   registerArtPlugin(samplePlugin);
   const allArts = listArtLayers();
   assert.ok(allArts.length >= 55, `Expected >= 55 art layers, got ${allArts.length}`);
-  assert.equal(ALL_ARCHETYPES.length, 87, `Expected 87 archetypes (55 + 12 master + 20 signature), got ${ALL_ARCHETYPES.length}`);
+  assert.equal(ALL_ARCHETYPES.length, 105, `Expected 105 archetypes (55 + 12 master + 20 signature + 18 atelier), got ${ALL_ARCHETYPES.length}`);
 
   // All 87 archetypes must carry valid topology & harmony tags
   assert.equal(TOPOLOGY_CATEGORIES.length, 7);
@@ -985,14 +985,14 @@ function measureMedianRoundMs({ makeProfile, rounds, rng, warmupRounds = 10, bat
   return { medianMs: sorted[Math.floor(sorted.length / 2)], batchMs };
 }
 
-test('12. v1.0 Infinite Procedural Layout Synthesizer: 184,320+ Combos, Voronoi Geometry, Lego Crossbreed & <= 3.0ms Latency', () => {
+test('12. v1.3 Infinite Procedural Layout Synthesizer: 368,640+ Combos (16 Placements), Voronoi Geometry, Lego Crossbreed & <= 3.0ms Latency', () => {
   assert.equal(SYNTH_PARTITIONS.length, 12);
-  assert.equal(SYNTH_PLACEMENTS.length, 8);
+  assert.equal(SYNTH_PLACEMENTS.length, 16);
   assert.equal(SYNTH_FRAMES.length, 8);
   assert.equal(SYNTH_RHYTHMS.length, 6);
   assert.equal(SYNTH_SCALES.length, 5);
   assert.equal(SYNTH_ORNAMENTS.length, 8);
-  assert.equal(SYNTH_TOTAL_COMBINATIONS, 184320);
+  assert.equal(SYNTH_TOTAL_COMBINATIONS, 368640);
 
   // 1) Lossless compact synth:<7-char> codec round-trip + compatibility guard
   const spec = {
@@ -1111,10 +1111,10 @@ test('12. v1.0 Infinite Procedural Layout Synthesizer: 184,320+ Combos, Voronoi 
   );
 });
 
-test('13. v1.1 Director Mind Layer: 5 Cardless/Bleed Surfaces, 5 Cinematic Lightings, Legacy 7-Char Compat & Director Cut Prior', () => {
+test('13. v1.3 Director Mind Layer: 5 Surfaces, 5 Lightings, 16 Placements (9.21M Combos), Legacy 7-Char Compat & Director Cut Prior', () => {
   assert.equal(SYNTH_SURFACES.length, 5);
   assert.equal(SYNTH_LIGHTINGS.length, 5);
-  assert.equal(SYNTH_DIRECTOR_COMBINATIONS, 4608000);
+  assert.equal(SYNTH_DIRECTOR_COMBINATIONS, 9216000);
 
   // 1) Legacy v3.0 7-char synth ID decodes backward-compatibly as solid-card + none
   const legacyDec = decodeSynthSpec('synth:213014k');
@@ -1537,4 +1537,66 @@ test('18. Zero-Dep CDP Executable Discovery & Open-Source Font Downloader Offlin
   assert.equal(dryRes.mode, 'dry-run');
   assert.equal(dryRes.items.length, 2);
   assert.ok(dryRes.items.every((r) => r.status === 'dry-run'));
+});
+
+test('19. Anti-Repetition Cooldown, Fair 105-Archetype Exposure & 16-Placement Diversity (v1.3.0)', () => {
+  // 1) Pure classic 30-round simulation: must expose >= 40 distinct archetypes out of 105 with zero single-archetype domination (>= 4 repeats)
+  const classicProf = createTasteProfile({ id: 'div-classic', constraints: { synthRate: 0, directorCut: false } });
+  const classicCounts = new Map();
+  for (let r = 0; r < 30; r++) {
+    const pair = selectNextPair(classicProf, P, { seed: 4000 + r * 37 });
+    assert.notEqual(pair.left.archetypeId, pair.right.archetypeId, 'Same archetype must not appear on both sides');
+    for (const g of [pair.left, pair.right]) {
+      classicCounts.set(g.archetypeId, (classicCounts.get(g.archetypeId) || 0) + 1);
+    }
+    recordDuelOutcome(classicProf, pair.left, pair.right, r % 2 === 0 ? 'left' : 'right', { rtMs: 1100 });
+  }
+  const maxClassicRepeat = Math.max(...classicCounts.values());
+  assert.ok(
+    classicCounts.size >= 40,
+    `Expected >= 40 unique classic archetypes in 30 rounds (60 slots), got ${classicCounts.size}`
+  );
+  assert.ok(
+    maxClassicRepeat <= 3,
+    `Single classic archetype repeated ${maxClassicRepeat} times in 30 rounds (must be <= 3)`
+  );
+
+  // 2) Pure 8D synthesizer 30-round simulation: must span >= 10 of 16 distinct spatial placements
+  const synthProf = createTasteProfile({ id: 'div-synth', constraints: { synthRate: 1.0, directorCut: true } });
+  const placeCounts = new Map();
+  for (let r = 0; r < 30; r++) {
+    const pair = selectNextPair(synthProf, P, { seed: 7000 + r * 41 });
+    const spL = decodeSynthSpec(pair.left.archetypeId);
+    const spR = decodeSynthSpec(pair.right.archetypeId);
+    placeCounts.set(spL.placement, (placeCounts.get(spL.placement) || 0) + 1);
+    placeCounts.set(spR.placement, (placeCounts.get(spR.placement) || 0) + 1);
+    recordDuelOutcome(synthProf, pair.left, pair.right, r % 3 === 0 ? 'right' : 'left', { rtMs: 1100 });
+  }
+  assert.ok(
+    placeCounts.size >= 10,
+    `Expected >= 10 unique synth placements out of 16 in 30 rounds, got ${placeCounts.size}`
+  );
+
+  // 3) All 8 new placements (indices 8..15) render cleanly across all 4 aspects with zero NaN
+  for (let idx = 8; idx < SYNTH_PLACEMENTS.length; idx++) {
+    const pl = SYNTH_PLACEMENTS[idx];
+    const sid = encodeSynthSpec({
+      partition: SYNTH_PARTITIONS[idx % SYNTH_PARTITIONS.length].id,
+      placement: pl.id,
+      frame: 'swiss-hairline',
+      rhythm: 'editorial-paper',
+      scale: 'airy-gallery',
+      ornament: 'none',
+      surface: 'cardless-air',
+      lighting: 'mesh-glow',
+      variant: idx,
+    });
+    const dec = decodeSynthSpec(sid);
+    assert.equal(dec.placement, pl.id, `New placement ${pl.id} Base36 round-trip failed`);
+    const g = createGenome({ seed: 1300 + idx, archetypeId: sid, palette: P[idx % P.length] });
+    for (const aspect of ['3:4', '9:16', '4:3', '16:9']) {
+      const frag = renderCoverFragment(g, { contentMode: 'poetic-essay', title: '排版多样性实测' }, { aspect });
+      assert.ok(frag.html.length > 200 && !frag.html.includes('NaN'), `Broken render for ${pl.id} (${aspect})`);
+    }
+  }
 });

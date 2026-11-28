@@ -319,12 +319,25 @@ export function mixOklch(hexA, hexB, t) {
   const a = hexToOklch(hexA);
   const b = hexToOklch(hexB);
   const u = clamp01(t);
+  const mL = a.L * (1 - u) + b.L * u;
+  // Near-achromatic transition: interpolate linearly in Oklab Cartesian (a, b) so tinted grays
+  // and neutral endpoints smoothly traverse C=0 with zero hue-snap discontinuity
+  if (a.C < 0.015 || b.C < 0.015) {
+    const aC = a.C < 1e-5 ? 0 : a.C;
+    const bC = b.C < 1e-5 ? 0 : b.C;
+    const radA = (a.H * Math.PI) / 180;
+    const radB = (b.H * Math.PI) / 180;
+    const ca = aC * Math.cos(radA) * (1 - u) + bC * Math.cos(radB) * u;
+    const cb = aC * Math.sin(radA) * (1 - u) + bC * Math.sin(radB) * u;
+    const mC = Math.hypot(ca, cb);
+    const mH = mC < 1e-5 ? 0 : ((Math.atan2(cb, ca) * 180) / Math.PI + 360) % 360;
+    return oklchToHex(mL, mC, mH);
+  }
   let dh = b.H - a.H;
   if (dh > 180) dh -= 360;
   if (dh < -180) dh += 360;
-  // When one color is near-achromatic, anchor hue to the chromatic color
-  const h = a.C < 0.015 ? b.H : b.C < 0.015 ? a.H : (a.H + dh * u + 360) % 360;
-  return oklchToHex(a.L * (1 - u) + b.L * u, a.C * (1 - u) + b.C * u, h);
+  const h = (a.H + dh * u + 360) % 360;
+  return oklchToHex(mL, a.C * (1 - u) + b.C * u, h);
 }
 
 /**
@@ -622,7 +635,7 @@ export function resolveSemanticPalette(paletteEntry, opts = {}) {
 export function blendPalettesOklch(palA, palB, t = 0.5) {
   const hexA = (palA?.hex || palA?.rawHex || ['#F4F4F0', '#FFC900', '#FF90E8', '#B1FF6B', '#141414']).map(normalizeHex);
   const hexB = (palB?.hex || palB?.rawHex || ['#F4EFE4', '#F6C927', '#22459C', '#192C68', '#E9DFC9']).map(normalizeHex);
-  const len = Math.max(hexA.length, hexB.length, 5);
+  const len = Math.max(hexA.length, hexB.length);
   const out = [];
   for (let i = 0; i < len; i++) {
     out.push(mixOklch(hexA[i % hexA.length], hexB[i % hexB.length], t));
@@ -683,7 +696,9 @@ export function paletteColorFeatures(paletteEntry) {
   for (const o of oks) {
     const rad = ((o.H - 45) * Math.PI) / 180;
     const w = 0.2 + o.C * 4;
-    warmSum += Math.cos(rad) * w;
+    // Smooth near-gray chroma gate removes polar hue singularity at C -> 0 without attenuating chromatic warmth
+    const gate = Math.min(1, o.C / 0.04);
+    warmSum += Math.cos(rad) * w * gate;
     weightSum += w;
   }
 

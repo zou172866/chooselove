@@ -138,6 +138,26 @@ export const ARCHETYPE_HARMONY_TAGS = {
   'window-blinds-slice':      { era:  0.25, culture:  0.30, energy: 0.58, finish: 'flat',    hand: 0.90 },
   'seismograph-pulse-split':  { era:  0.60, culture:  0.30, energy: 0.65, finish: 'flat',    hand: 0.92 },
   'bookmark-ribbon-spine':    { era: -0.45, culture: -0.65, energy: 0.25, finish: 'tactile', hand: 0.65 },
+
+  // v1.3.0 Atelier Editorial & Contemporary Gallery Layouts (18)
+  'vogue-masthead-bleed':     { era: -0.15, culture:  0.45, energy: 0.45, finish: 'tactile', hand: 0.82 },
+  'cinema-letterbox-sub':     { era: -0.30, culture:  0.20, energy: 0.35, finish: 'tactile', hand: 0.72 },
+  'swiss-diagonal-slash':     { era:  0.15, culture:  0.60, energy: 0.68, finish: 'flat',    hand: 0.94 },
+  'gallery-plinth-offset':    { era:  0.05, culture:  0.25, energy: 0.22, finish: 'tactile', hand: 0.85 },
+  'polaroid-fan-stack':       { era: -0.25, culture:  0.30, energy: 0.45, finish: 'tactile', hand: 0.45 },
+  'broadsheet-three-col':     { era: -0.35, culture:  0.45, energy: 0.35, finish: 'tactile', hand: 0.88 },
+  'type-interlock-poster':    { era:  0.30, culture:  0.25, energy: 0.62, finish: 'flat',    hand: 0.90 },
+  'kyoto-book-jacket':        { era: -0.50, culture: -0.80, energy: 0.22, finish: 'tactile', hand: 0.55 },
+  'duotone-split-curtain':    { era:  0.10, culture:  0.30, energy: 0.55, finish: 'flat',    hand: 0.90 },
+  'museum-catalog-index':     { era: -0.10, culture:  0.35, energy: 0.26, finish: 'tactile', hand: 0.92 },
+  'horizon-sun-eclipse':      { era: -0.35, culture: -0.35, energy: 0.38, finish: 'tactile', hand: 0.68 },
+  'sticker-bomb-zine':        { era:  0.25, culture:  0.25, energy: 0.74, finish: 'flat',    hand: 0.58 },
+  'architect-elevation':      { era:  0.20, culture:  0.50, energy: 0.32, finish: 'flat',    hand: 0.96 },
+  'kinetic-marquee-band':     { era:  0.40, culture:  0.30, energy: 0.72, finish: 'flat',    hand: 0.90 },
+  'split-corner-l-frame':     { era:  0.15, culture:  0.40, energy: 0.48, finish: 'flat',    hand: 0.94 },
+  'vintage-vinyl-gatefold':   { era: -0.40, culture:  0.40, energy: 0.40, finish: 'tactile', hand: 0.78 },
+  'bento-metric-triptych':    { era:  0.65, culture:  0.35, energy: 0.38, finish: 'flat',    hand: 0.92 },
+  'minimal-monolith-strip':   { era:  0.10, culture: -0.20, energy: 0.20, finish: 'flat',    hand: 0.90 },
 };
 
 /* =========================================================================

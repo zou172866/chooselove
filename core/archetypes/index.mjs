@@ -10,6 +10,7 @@ import { EDITORIAL_ART_ARCHETYPES } from './editorial_art.mjs';
 import { POP_OBJECTS_ARCHETYPES } from './pop_objects.mjs';
 import { LAYOUTS_MASTER_ARCHETYPES } from './layouts_master.mjs';
 import { LAYOUTS_SIGNATURE_ARCHETYPES } from './layouts_signature.mjs';
+import { LAYOUTS_ATELIER_ARCHETYPES } from './layouts_atelier.mjs';
 import { isSynthArchetypeId, resolveSynthArchetype } from '../layout_synthesizer.mjs';
 
 export const ARCHETYPE_FAMILIES = [
@@ -24,6 +25,7 @@ export const ARCHETYPE_FAMILIES = [
   { id: 'data-science', name: '数据实据、霓虹与天文' },
   { id: 'layout-masters', name: '先锋网格与破格排版' },
   { id: 'signature-curated', name: '私藏精选 · 破格特调' },
+  { id: 'atelier-editorial', name: '编辑部与当代画廊' },
 ];
 
 export const TOPOLOGY_CATEGORIES = [
@@ -48,6 +50,7 @@ export const ALL_ARCHETYPES = [
   ...POP_OBJECTS_ARCHETYPES,
   ...LAYOUTS_MASTER_ARCHETYPES,
   ...LAYOUTS_SIGNATURE_ARCHETYPES,
+  ...LAYOUTS_ATELIER_ARCHETYPES,
 ];
 
 export const ARCHETYPE_MAP = new Map(ALL_ARCHETYPES.map((a) => [a.id, a]));

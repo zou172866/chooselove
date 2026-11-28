@@ -69,6 +69,15 @@ export const SYNTH_PLACEMENTS = [
   { id: 'focal-center-hero-pedestal', name: '中心雕塑·底展签', topology: 'portal-orbit',   sym:  0.90, drama: 0.70 },
   { id: 'focal-side90-hero-gallery',  name: '90°侧翼·画廊',   topology: 'side-split',     sym: -0.25, drama: 0.88 },
   { id: 'vertical-spine-seal',        name: '东亚竖排书脊',    topology: 'vertical-spine', sym:  0.15, drama: 0.58 },
+  // v1.3.0 8 New Distinct Editorial / Cinema / Gallery / Belt Compositions (indices 8..15, Base36 '8'..'f')
+  { id: 'hero-top-focal-bot',         name: '上巨标·下视觉锤', topology: 'top-title',      sym:  0.65, drama: 0.78 },
+  { id: 'magazine-masthead',          name: '杂志通栏大报头',  topology: 'top-title',      sym:  0.80, drama: 0.86 },
+  { id: 'cinema-subtitle-bar',        name: '宽银幕电影字幕',  topology: 'portal-orbit',   sym:  0.90, drama: 0.84 },
+  { id: 'diagonal-cascade',           name: '对角阶梯斜错',    topology: 'collage-slant',  sym: -0.78, drama: 0.90 },
+  { id: 'corner-pin-negative',        name: '极简角钉大留白',  topology: 'top-title',      sym: -0.52, drama: 0.68 },
+  { id: 'center-belt-split',          name: '中轴反白腰封',    topology: 'collage-slant',  sym:  0.40, drama: 0.92 },
+  { id: 'framed-island-plaque',       name: '画廊浮岛展签',    topology: 'quadrant-grid',  sym: -0.35, drama: 0.76 },
+  { id: 'left-spine-right-stage',     name: '左竖书脊·右大画布', topology: 'vertical-spine', sym:  0.15, drama: 0.66 },
 ];
 
 export const SYNTH_FRAMES = [
@@ -180,7 +189,7 @@ export function sanitizeSynthSpec(raw = {}) {
   let su = raw.surface !== undefined ? idxOf(SYNTH_SURFACES, raw.surface, 4) : 4;
   let li = raw.lighting !== undefined ? idxOf(SYNTH_LIGHTINGS, raw.lighting, 0) : 0;
 
-  if (SYNTH_PLACEMENTS[pl].id === 'vertical-spine-seal') {
+  if (SYNTH_PLACEMENTS[pl].id === 'vertical-spine-seal' || SYNTH_PLACEMENTS[pl].id === 'left-spine-right-stage') {
     const pId = SYNTH_PARTITIONS[p].id;
     if (pId === 'voronoi-mosaic' || pId === 'floating-collage' || pId === 'diagonal-blade') {
       p = idxOf(SYNTH_PARTITIONS, v % 3 === 0 ? 'vertical-stripes' : v % 3 === 1 ? 'horizon-bands' : 'golden-grid');
@@ -309,8 +318,8 @@ export function sampleDirectorCutSynthId(rng, opts = {}) {
   const partition = pickOr(SYNTH_PARTITIONS, locked.partition, () =>
     weightedPick(
       rng,
-      ['golden-grid', 'roman-arch', 'polar-rings', 'voronoi-mosaic', 'diagonal-blade', 'horizon-bands', 'vertical-stripes', 'stepped-terrace', 'bsp-mondrian', 'swiss-cross'],
-      [0.16, 0.15, 0.14, 0.13, 0.11, 0.10, 0.08, 0.06, 0.04, 0.03]
+      ['golden-grid', 'roman-arch', 'polar-rings', 'voronoi-mosaic', 'diagonal-blade', 'horizon-bands', 'vertical-stripes', 'stepped-terrace', 'bsp-mondrian', 'swiss-cross', 'floating-collage', 'squarified-treemap'],
+      [0.12, 0.12, 0.11, 0.11, 0.10, 0.09, 0.08, 0.07, 0.06, 0.05, 0.05, 0.04]
     )
   );
   const placement = locked.placement && placementPool.some((x) => x.id === locked.placement)
@@ -730,16 +739,16 @@ function renderPartitionLayer(spec, w, h, scheme, pal, rng, mediaCtx = null) {
   const isCollage = Boolean(mediaCtx && Array.isArray(mediaCtx.images) && mediaCtx.images.length >= 2);
   const imgCount = isCollage ? mediaCtx.images.length : 0;
   const isAirySurface = surface === 'cardless-air' || surface === 'frame-bleed' || surface === 'editorial-hairline';
-  // Keep collage photos crisp even on airy surfaces; soften abstract color blocks so cardless text pops
+  // Keep collage photos crisp and give airy abstract partitions bold legible structural presence
   const partOpacity = isCollage
     ? 0.96
     : isAirySurface
-      ? (['roman-arch', 'polar-rings', 'horizon-bands', 'golden-grid'].includes(partition) ? 0.34 : 0.22)
+      ? (['roman-arch', 'polar-rings', 'horizon-bands', 'golden-grid', 'diagonal-blade', 'swiss-cross'].includes(partition) ? 0.62 : 0.48)
       : 1.0;
   const strokeW = isCollage
     ? (spec.frame === 'brutalist-hard' ? 4 : 2.6)
-    : spec.frame === 'swiss-hairline' || isAirySurface ? 1.4 : spec.frame === 'brutalist-hard' ? 3.5 : 2.2;
-  const strokeCol = isCollage ? scheme.canvasBg : isAirySurface ? hexWithAlpha(scheme.lineCol, 0.35) : scheme.lineCol;
+    : spec.frame === 'swiss-hairline' || isAirySurface ? 1.8 : spec.frame === 'brutalist-hard' ? 3.5 : 2.2;
+  const strokeCol = isCollage ? scheme.canvasBg : isAirySurface ? hexWithAlpha(scheme.lineCol, 0.58) : scheme.lineCol;
   const wrapStyle = `position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; opacity:${partOpacity};`;
 
   if (partition === 'bsp-mondrian') {
@@ -1240,6 +1249,78 @@ function computeDisjointBoxes(spec, grid, safe) {
         heroBox: { x: sx + sw - hw, y: sy, w: hw, h: sh, vertical: true },
       };
     }
+    case 'hero-top-focal-bot': {
+      const hh = Math.round(sh * (wide ? 0.42 : 0.38));
+      const fh = Math.max(120, sh - hh - gap);
+      return {
+        focalBox: { x: sx, y: sy + hh + gap, w: sw, h: fh, bleedDir: [0, 1] },
+        heroBox: { x: sx, y: sy, w: sw, h: hh },
+      };
+    }
+    case 'magazine-masthead': {
+      const hh = Math.round(sh * (wide ? 0.36 : 0.31));
+      const fh = Math.max(120, sh - hh - gap);
+      const fw = Math.round(sw * (wide ? 0.72 : 0.88));
+      return {
+        focalBox: { x: sx + Math.round((sw - fw) * 0.5), y: sy + hh + gap, w: fw, h: fh, bleedDir: [0, 1] },
+        heroBox: { x: sx, y: sy, w: sw, h: hh, centered: true, masthead: true },
+      };
+    }
+    case 'cinema-subtitle-bar': {
+      const hh = Math.max(96, Math.round(sh * (wide ? 0.30 : 0.24)));
+      const fh = Math.max(130, sh - hh - gap);
+      return {
+        focalBox: { x: sx, y: sy, w: sw, h: fh, bleedDir: [0, -1] },
+        heroBox: { x: sx, y: sy + fh + gap, w: sw, h: hh, centered: true, cinemaSub: true },
+      };
+    }
+    case 'diagonal-cascade': {
+      const fw = Math.round(sw * (wide ? 0.46 : 0.58));
+      const fh = Math.round(sh * (wide ? 0.52 : 0.44));
+      const hw = Math.round(sw * (wide ? 0.56 : 0.74));
+      const hh = Math.max(115, sh - fh - gap);
+      return {
+        focalBox: { x: sx + Math.round(sw * 0.06), y: sy, w: fw, h: fh, tiltDeg: -3, bleedDir: [-1, -1] },
+        heroBox: { x: sx + sw - hw, y: sy + fh + gap, w: hw, h: hh, tiltDeg: 2.5 },
+      };
+    }
+    case 'corner-pin-negative': {
+      const fw = Math.round(sw * (wide ? 0.34 : 0.40));
+      const fh = Math.round(sh * (wide ? 0.40 : 0.30));
+      const hw = Math.round(sw * (wide ? 0.60 : 0.72));
+      const hh = Math.round(sh * (wide ? 0.46 : 0.36));
+      return {
+        focalBox: { x: sx + sw - fw, y: sy, w: fw, h: fh, bleedDir: [1, -1] },
+        heroBox: { x: sx, y: sy + sh - hh, w: hw, h: hh },
+      };
+    }
+    case 'center-belt-split': {
+      const fh = Math.round(sh * 0.38);
+      const hh = Math.max(112, Math.round(sh * 0.30));
+      const beltY = sy + fh + Math.round(gap * 0.8);
+      return {
+        focalBox: { x: sx + Math.round(sw * 0.1), y: sy, w: Math.round(sw * 0.8), h: fh, bleedDir: [0, -1] },
+        heroBox: { x: 0, y: Math.min(grid.h - hh - grid.pad.bottom, beltY), w: grid.w, h: hh, centered: true, belt: true },
+      };
+    }
+    case 'framed-island-plaque': {
+      const fw = Math.round(sw * (wide ? 0.56 : 0.74));
+      const fh = Math.round(sh * (wide ? 0.54 : 0.48));
+      const hw = Math.round(sw * (wide ? 0.56 : 0.68));
+      const hh = Math.max(110, sh - fh - gap - Math.round(sh * 0.06));
+      return {
+        focalBox: { x: sx + Math.round((sw - fw) * 0.5), y: sy + Math.round(sh * 0.05), w: fw, h: fh, island: true, bleedDir: [0, -1] },
+        heroBox: { x: sx, y: sy + sh - hh, w: hw, h: hh },
+      };
+    }
+    case 'left-spine-right-stage': {
+      const hw = Math.round(Math.max(112, sw * 0.32));
+      const fw = sw - hw - gap;
+      return {
+        focalBox: { x: sx + hw + gap + Math.round(Math.max(0, fw - Math.min(fw, sw * 0.56)) * 0.5), y: sy + Math.round(sh * 0.14), w: Math.min(fw, Math.round(sw * 0.56)), h: Math.round(sh * 0.56), bleedDir: [1, 0] },
+        heroBox: { x: sx, y: sy, w: hw, h: sh, vertical: true },
+      };
+    }
     case 'focal-top-hero-bot':
     default: {
       const fh = Math.round(sh * clamp(r + 0.04, 0.44, 0.56));
@@ -1396,7 +1477,7 @@ export function getSynthHarmonyTag(id) {
   const rh = SYNTH_RHYTHMS[s.indices[3]];
   const or = SYNTH_ORNAMENTS[s.indices[5]];
   const li = SYNTH_LIGHTINGS[s.indices[8]];
-  const isEast = s.placement === 'vertical-spine-seal';
+  const isEast = s.placement === 'vertical-spine-seal' || s.placement === 'left-spine-right-stage';
   return {
     era: clamp(fr.retro * -0.45 + (s.partition === 'voronoi-mosaic' ? 0.35 : 0), -0.9, 0.9),
     culture: isEast ? -0.75 : 0.25,
@@ -1449,7 +1530,11 @@ function renderSynthSpec(spec, scPad, { grid, pal, copy, genome, typoTreat, uid 
   const maxFocalPx = Math.round(Math.min(compact ? 124 : 104, focalMinSide * 0.58) * bleedBoost);
   const numSize = fitFontPx(copy.bigNum, focalAvail * bleedBoost, Math.max(48, maxFocalPx), 44);
   const focalRad = focalBox.circular ? '50%' : `${rad}px`;
-  const focalTilt = spec.partition === 'floating-collage' ? `transform:rotate(${(spec.variant % 2 === 0 ? -3 : 3)}deg);` : '';
+  const focalTilt = focalBox.tiltDeg
+    ? `transform:rotate(${focalBox.tiltDeg}deg);`
+    : spec.partition === 'floating-collage'
+      ? `transform:rotate(${(spec.variant % 2 === 0 ? -3 : 3)}deg);`
+      : '';
 
   // Compute surface-specific visual styling & APCA-safe inks (Breaks Box-in-Box!)
   const canvasHeroInk = ensureReadable(scheme.heroInk, scheme.canvasBg, { minLc: 72, minWcag: 6.5 });
@@ -1514,6 +1599,26 @@ function renderSynthSpec(spec, scPad, { grid, pal, copy, genome, typoTreat, uid 
     }
   }
 
+  // Placement-specific architectural accents (v1.3.0: Belt, Masthead, Cinema Sub, Gallery Island)
+  if (heroBox.belt) {
+    const beltBg = pal.ink;
+    activeHeroInk = ensureReadable(pal.bg, beltBg, { minLc: 72, minWcag: 6.5 });
+    heroContainerStyle = `background:${beltBg}; border-top:3px solid ${pal.accent1}; border-bottom:3px solid ${pal.accent1}; border-radius:0; box-shadow:0 12px 30px rgba(0,0,0,0.24);`;
+    heroAccentDash = '';
+  } else if (heroBox.cinemaSub) {
+    const subBg = 'rgba(12, 14, 20, 0.88)';
+    activeHeroInk = ensureReadable('#F7DC6F', '#0C0E14', { minLc: 72, minWcag: 6.5 });
+    heroContainerStyle = `background:${subBg}; border-top:2px solid ${hexWithAlpha(pal.accent2, 0.72)}; border-bottom:2px solid ${hexWithAlpha(pal.accent2, 0.72)}; border-radius:4px; box-shadow:0 10px 26px rgba(0,0,0,0.26);`;
+    heroAccentDash = '';
+  } else if (heroBox.masthead) {
+    heroContainerStyle = `${heroContainerStyle} border-top:4px solid ${activeHeroInk}; border-bottom:2px solid ${activeHeroInk}; border-radius:0;`;
+    heroAccentDash = '';
+  }
+  if (focalBox.island && (surf === 'cardless-air' || surf === 'editorial-hairline')) {
+    focalContainerStyle = `background:${pal.surface}; border:2.5px solid ${pal.ink}; border-radius:${rad}px; box-shadow:0 20px 44px rgba(0,0,0,0.22);`;
+    activeFocalInk = ensureReadable(pal.surfaceInk, pal.surface, { minLc: 66, minWcag: 5.0 });
+  }
+
   // Hero Box Sizing
   let heroInnerHtml = '';
   if (heroBox.vertical) {
@@ -1525,9 +1630,11 @@ function renderSynthSpec(spec, scPad, { grid, pal, copy, genome, typoTreat, uid 
     heroInnerHtml = `<div class="cl-hero ${hCls}" style="font-size:${fitted.size}px; color:${activeHeroInk}; width:100%;">${fitted.html}</div>`;
   }
 
-  const heroTilt = spec.partition === 'floating-collage' && surf === 'solid-card'
-    ? `transform:rotate(${(spec.variant % 2 === 0 ? 2 : -2)}deg);`
-    : '';
+  const heroTilt = heroBox.tiltDeg
+    ? `transform:rotate(${heroBox.tiltDeg}deg);`
+    : spec.partition === 'floating-collage' && surf === 'solid-card'
+      ? `transform:rotate(${(spec.variant % 2 === 0 ? 2 : -2)}deg);`
+      : '';
   const hideChrome = Boolean(copy._ctx?.hideChrome && copy._ctx?.contentMode !== 'data-promo');
   const brandLabel = copy.brand
     ? `<span class="mono" style="font-size:12px; font-weight:900; letter-spacing:0.14em; color:${activeHeroInk}; opacity:0.65;">${escapeHtml(copy.brand)}</span>`
@@ -1611,7 +1718,7 @@ export function resolveSynthArchetype(id) {
     organic:    clamp(P.id === 'voronoi-mosaic' || FR.id === 'torn-paper' || LI.id === 'mesh-glow' ? 0.45 : -0.50, -1, 1),
     symmetry:   clamp((P.sym + PL.sym) * 0.5, -1, 1),
     drama:      clamp((P.drama + PL.drama + SU.drama) / 3, -1, 1),
-    eastern:    PL.id === 'vertical-spine-seal' ? 0.88 : -0.20,
+    eastern:    PL.id === 'vertical-spine-seal' || PL.id === 'left-spine-right-stage' ? 0.88 : -0.20,
     tactile:    clamp((FR.tactile + SU.tactile) * 0.5, -1, 1),
     geometric:  clamp(P.geom, -1, 1),
   };

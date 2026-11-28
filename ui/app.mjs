@@ -575,6 +575,7 @@ function getAtlasSamplePalette(idx) {
 function getAtlasFilteredArchetypes() {
   const f = state.atlasFilter;
   if (f === 'all') return ALL_ARCHETYPES;
+  if (f === 'atelier-editorial') return ALL_ARCHETYPES.filter((a) => a.family === 'atelier-editorial');
   if (f === 'signature-curated') return ALL_ARCHETYPES.filter((a) => a.family === 'signature-curated');
   if (f === 'layout-masters') return ALL_ARCHETYPES.filter((a) => a.family === 'layout-masters');
   return ALL_ARCHETYPES.filter((a) => (a.topology || 'top-title') === f);
@@ -585,10 +586,12 @@ function renderAtlasView() {
   const gridEl = $('atlas-grid');
   if (!filterWrap || !gridEl) return;
 
+  const atelierCount = ALL_ARCHETYPES.filter((a) => a.family === 'atelier-editorial').length;
   const sigCount = ALL_ARCHETYPES.filter((a) => a.family === 'signature-curated').length;
   const masterCount = ALL_ARCHETYPES.filter((a) => a.family === 'layout-masters').length;
   const filters = [
     { id: 'all', label: `全部 (${ALL_ARCHETYPES.length})` },
+    { id: 'atelier-editorial', label: `✦ 编辑部特选 (${atelierCount})` },
     { id: 'signature-curated', label: `★ 私藏特调 (${sigCount})` },
     { id: 'layout-masters', label: `GitHub 破格 (${masterCount})` },
     ...TOPOLOGY_CATEGORIES.map((t) => ({
@@ -642,8 +645,20 @@ function renderAtlasView() {
     const boxW = Math.round(frag.w * scale);
     const boxH = Math.round(frag.h * scale);
     const topo = getTopologyMeta(arch.topology || 'top-title');
-    const badgeCls = arch.family === 'signature-curated' ? 'sig' : arch.family === 'layout-masters' ? 'master' : '';
-    const badgeTxt = arch.family === 'signature-curated' ? `私藏 · ${topo.short}` : arch.family === 'layout-masters' ? `破格 · ${topo.short}` : topo.short;
+    const badgeCls =
+      arch.family === 'atelier-editorial' || arch.family === 'signature-curated'
+        ? 'sig'
+        : arch.family === 'layout-masters'
+          ? 'master'
+          : '';
+    const badgeTxt =
+      arch.family === 'atelier-editorial'
+        ? `编辑部 · ${topo.short}`
+        : arch.family === 'signature-curated'
+          ? `私藏 · ${topo.short}`
+          : arch.family === 'layout-masters'
+            ? `破格 · ${topo.short}`
+            : topo.short;
 
     return `<article class="cl-atlas-card" data-atlas-idx="${idx}">
       <div class="cl-preview-frame" style="width:${boxW}px; height:${boxH}px;">
@@ -1108,10 +1123,10 @@ function populateStaticControls() {
   fillSynthSelect('synth-scale', SYNTH_SCALES);
   fillSynthSelect('synth-ornament', SYNTH_ORNAMENTS);
 
-  // Default UI blind-pick blends 87 handcrafted + Director's Cut infinite synthesizer (0.55)
+  // Default UI blind-pick blends 105 handcrafted + 16-placement Director's Cut infinite synthesizer (0.42)
   const prof = activeProfile();
   if (prof.constraints.synthRate === undefined) {
-    prof.constraints.synthRate = 0.55;
+    prof.constraints.synthRate = 0.42;
     prof.constraints.directorCut = true;
   }
   syncDuelSynthPills();
@@ -1122,12 +1137,13 @@ function populateStaticControls() {
 
 function syncDuelSynthPills() {
   const c = activeProfile().constraints;
-  const rate = c.synthRate ?? 0.55;
+  const rate = c.synthRate ?? 0.42;
   const dir = Boolean(c.directorCut);
   document.querySelectorAll('#duel-synth-pills .cl-pill-btn').forEach((b) => {
     const v = Number(b.dataset.synthRate);
     const bDir = b.dataset.director === '1';
-    const match = v === 0 ? rate === 0 : Math.abs(v - rate) < 0.05 && bDir === dir;
+    const isMixed = v > 0 && v < 0.99 && rate > 0 && rate < 0.99;
+    const match = v === 0 ? rate === 0 : (isMixed || Math.abs(v - rate) < 0.05) && bDir === dir;
     b.classList.toggle('active', match);
   });
 }
@@ -1546,6 +1562,11 @@ function syncExpressionBar() {
   document.querySelectorAll('#expr-mode-pills .cl-pill-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.cmode === mode);
   });
+  if ($('btn-duel-text-preview')) {
+    const isTextMode = mode !== 'pure-abstract';
+    $('btn-duel-text-preview').classList.toggle('active', isTextMode);
+    $('btn-duel-text-preview').textContent = isTextMode ? '文字实感 ✓' : '文字实感';
+  }
   if ($('btn-expr-notext')) $('btn-expr-notext').classList.toggle('active', Boolean(state.copy.hideTitle));
   if ($('btn-expr-fullbleed')) $('btn-expr-fullbleed').classList.toggle('active', Boolean(state.copy.fullBleedMedia));
   if ($('btn-expr-drawer')) $('btn-expr-drawer').classList.toggle('active', Boolean(state.exprDrawerOpen));
@@ -1977,6 +1998,12 @@ function wireEvents() {
     };
   });
 
+  if ($('btn-duel-text-preview')) {
+    $('btn-duel-text-preview').onclick = () => {
+      const nextMode = (state.copy.contentMode || 'pure-abstract') === 'pure-abstract' ? 'poetic-essay' : 'pure-abstract';
+      switchContentMode(nextMode);
+    };
+  }
   $('btn-feed-180').onclick = () => {
     state.feedPreview180 = !state.feedPreview180;
     if (state.feedPreview180) state.quadMode = false;

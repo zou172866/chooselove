@@ -45,6 +45,7 @@ const MODULE_PATHS = [
   'core/archetypes/pop_objects.mjs',
   'core/archetypes/layouts_master.mjs',
   'core/archetypes/layouts_signature.mjs',
+  'core/archetypes/layouts_atelier.mjs',
   'core/archetypes/index.mjs',
   'core/cover_renderer.mjs',
   'core/genome.mjs',
@@ -66,6 +67,7 @@ const MARKUP_COMPACT_MODULES = new Set([
   'core/archetypes/pop_objects.mjs',
   'core/archetypes/layouts_master.mjs',
   'core/archetypes/layouts_signature.mjs',
+  'core/archetypes/layouts_atelier.mjs',
   'core/cover_renderer.mjs',
   'ui/app.mjs',
 ]);

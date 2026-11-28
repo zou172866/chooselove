@@ -30,7 +30,7 @@ import {
 import { evaluateHarmony, harmonyAcceptProb } from './harmony.mjs';
 import { randomSynthArchetypeId, sampleDirectorCutSynthId } from './layout_synthesizer.mjs';
 
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.3.0';
 
 export const LATENT_DIMS = [
   { key: 'minimalism', label: '极简留白', low: '高密丰富', high: '克制留白' },

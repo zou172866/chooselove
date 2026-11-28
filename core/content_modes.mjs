@@ -732,12 +732,52 @@ export function renderUniversalFocalHtml(rawBigNum, ctx) {
 }
 
 /**
- * Renders pure-abstract geometric typographic rhythm bars for .cl-hero (horizontal).
+ * Renders structurally distinct pure-abstract geometric typographic silhouettes for .cl-hero (horizontal),
+ * tailored to each archetype's topology & grammar so distinct layouts stay unmistakably recognizable
+ * even with zero business copy.
  */
 export function renderAbstractHeroBarsHtml(ctx) {
   if (!ctx) return '';
   if (ctx.hideTitle) return `<span class="cl-hero-empty" aria-hidden="true"></span>`;
-  const v = Math.abs(ctx.seed || 0) % 3;
+  const topo = ctx.archetype?.topology || 'top-title';
+  const gram = ctx.archetype?.grammar || 'G1';
+  const v = Math.abs((ctx.seed || 0) + (ctx.archetype?.id?.length || 0)) % 3;
+
+  if (topo === 'portal-orbit' || gram === 'G5') {
+    return `<span class="cl-abs-hero cl-abs-center" aria-hidden="true">
+      <span class="cl-abs-line cl-abs-hair" style="width:46%;"></span>
+      <span class="cl-abs-line cl-abs-main" style="width:${v === 0 ? 86 : 78}%;"></span>
+      <span class="cl-abs-line cl-abs-setup" style="width:36%;"></span>
+    </span>`;
+  }
+  if (topo === 'quadrant-grid' || gram === 'G3' || gram === 'G9') {
+    return `<span class="cl-abs-hero cl-abs-grid" aria-hidden="true">
+      <span class="cl-abs-row"><span class="cl-abs-dot"></span><span class="cl-abs-line cl-abs-setup" style="width:54%;"></span></span>
+      <span class="cl-abs-line cl-abs-main" style="width:94%;"></span>
+      <span class="cl-abs-row"><span class="cl-abs-line cl-abs-tail" style="width:44%;"></span><span class="cl-abs-line cl-abs-tail" style="width:38%; opacity:0.35;"></span></span>
+    </span>`;
+  }
+  if (topo === 'collage-slant' || gram === 'G2' || gram === 'G6') {
+    return `<span class="cl-abs-hero cl-abs-step" aria-hidden="true">
+      <span class="cl-abs-line cl-abs-setup" style="width:48%; margin-left:14%;"></span>
+      <span class="cl-abs-line cl-abs-main" style="width:88%;"></span>
+      <span class="cl-abs-line cl-abs-tail" style="width:58%; margin-left:24%;"></span>
+    </span>`;
+  }
+  if (topo === 'side-split' || gram === 'G4' || gram === 'G8') {
+    return `<span class="cl-abs-hero cl-abs-split" aria-hidden="true">
+      <span class="cl-abs-line cl-abs-main" style="width:92%; height:0.72em;"></span>
+      <span class="cl-abs-line cl-abs-hair" style="width:100%;"></span>
+      <span class="cl-abs-line cl-abs-tail" style="width:44%;"></span>
+    </span>`;
+  }
+  if (topo === 'top-num' || gram === 'G7' || gram === 'G10') {
+    return `<span class="cl-abs-hero cl-abs-double" aria-hidden="true">
+      <span class="cl-abs-line cl-abs-main" style="width:${v === 0 ? 74 : 84}%; height:0.52em;"></span>
+      <span class="cl-abs-line cl-abs-main" style="width:${v === 0 ? 96 : 68}%; height:0.52em; opacity:0.74;"></span>
+    </span>`;
+  }
+
   const w1 = v === 0 ? 44 : v === 1 ? 56 : 38;
   const w2 = v === 0 ? 92 : v === 1 ? 82 : 88;
   const w3 = v === 0 ? 64 : v === 1 ? 70 : 52;
@@ -871,6 +911,28 @@ export function buildContentModeCss(uid, ctx) {
       width: min(100%, 6.2em);
       min-width: 3.4em;
       vertical-align: middle;
+    }
+    .cl-root-${uid} .cl-abs-center {
+      align-items: center;
+    }
+    .cl-root-${uid} .cl-abs-row {
+      display: flex;
+      align-items: center;
+      gap: 0.22em;
+      width: 100%;
+    }
+    .cl-root-${uid} .cl-abs-dot {
+      width: 0.28em;
+      height: 0.28em;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.72;
+      flex-shrink: 0;
+    }
+    .cl-root-${uid} .cl-abs-hair {
+      height: 0.08em;
+      opacity: 0.48;
+      border-radius: 1px;
     }
     .cl-root-${uid} .cl-abs-line {
       display: block;

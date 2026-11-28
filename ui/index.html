@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>ChooseLove v1.2 · 导演直觉无限合成器 & 纯粹审美万能画布</title>
+  <title>ChooseLove v1.3 · 105 套原创排版 × 16 构图导演直觉无限合成器</title>
   <link rel="stylesheet" href="/ui/styles.css"/>
 </head>
 <body>
@@ -24,7 +24,7 @@
       <nav class="cl-tabs" role="tablist" aria-label="工作台视图">
         <button class="cl-tab active" data-view="duel" role="tab">盲选进化</button>
         <button class="cl-tab" data-view="synth" role="tab">无限合成器 (∞)</button>
-        <button class="cl-tab" data-view="atlas" role="tab">排版图鉴 (87)</button>
+        <button class="cl-tab" data-view="atlas" role="tab">排版图鉴 (105)</button>
         <button class="cl-tab" data-view="slider" role="tab">1D 微调滑块</button>
         <button class="cl-tab" data-view="hybrid" role="tab">双图杂交台</button>
         <button class="cl-tab" data-view="inspiration" role="tab">灵感盲选</button>
@@ -131,12 +131,13 @@
               <button class="cl-pill-btn" data-aspect="16:9">16:9 B站</button>
             </div>
             <div class="cl-mode-toggles">
-              <div class="cl-aspect-pills" id="duel-synth-pills" title="控制盲选库：87 经典 / 混合无限 / 纯无限 / 导演特调（无框呼吸+电影光影）">
-                <button class="cl-pill-btn" data-synth-rate="0" data-director="0">87经典</button>
-                <button class="cl-pill-btn active" data-synth-rate="0.55" data-director="1">混合无限∞</button>
+              <div class="cl-aspect-pills" id="duel-synth-pills" title="控制盲选库：105 经典 / 混合无限 / 纯无限 / 导演特调（16 构图 × 12 切分，自动防重复冷却）">
+                <button class="cl-pill-btn" data-synth-rate="0" data-director="0">105经典</button>
+                <button class="cl-pill-btn active" data-synth-rate="0.42" data-director="1">混合无限∞</button>
                 <button class="cl-pill-btn" data-synth-rate="1" data-director="0">纯无限∞</button>
                 <button class="cl-pill-btn" data-synth-rate="1" data-director="1">导演特调∞</button>
               </div>
+              <button id="btn-duel-text-preview" class="cl-pill-btn" title="一键在「纯抽象轮廓」与「诗意真实文字排版」之间切换，直观对比文字层级差异">文字实感</button>
               <button id="btn-feed-180" class="cl-pill-btn" title="切换小红书双列 180px 信息流实感预览">180px 信息流</button>
               <button id="btn-quad-mode" class="cl-pill-btn" title="切换 2x2 四图 Plackett-Luce 快刷模式 (快捷键 1/2/3/4)">2×2 四图快刷</button>
               <span id="duel-prob" class="cl-muted-mono">GH-BALD 精确重拟合</span>
@@ -214,8 +215,8 @@
             <button id="btn-lock-pal-swap-arch" class="cl-mini-btn" title="锁定当前配色，只换排版骨架 (W)">W 留色换排版</button>
             <button id="btn-single-mutate" class="cl-mini-btn" title="保留主体，只突变 1 个基因对决 (E)">E 单基因微变</button>
             <button id="btn-fav-space" class="cl-mini-btn" title="收藏左图并登记多峰原型 (Space)">Space 收藏原型</button>
-            <button id="btn-open-atlas-quick" class="cl-mini-btn" title="打开全部 87 套空间排版图鉴">浏览 87 套排版图鉴</button>
-            <button id="btn-open-synth-quick" class="cl-mini-btn cl-mini-sky" title="进入无限乐高排版合成器，18万+组合无限刷">打开无限合成器 (∞) →</button>
+            <button id="btn-open-atlas-quick" class="cl-mini-btn" title="打开全部 105 套空间排版图鉴">浏览 105 套排版图鉴</button>
+            <button id="btn-open-synth-quick" class="cl-mini-btn cl-mini-sky" title="进入无限乐高排版合成器，921万+组合无限刷">打开无限合成器 (∞) →</button>
             <button id="btn-quick-clear-lock" class="cl-mini-btn" style="display:none;">✕ 解除快捷锁定</button>
           </div>
         </section>
@@ -224,7 +225,7 @@
         <section id="view-synth" class="cl-view">
           <div class="cl-panel-head">
             <div>
-              <h2>无限乐高排版合成器 · 导演直觉引擎 (460万+ 组合 ∞)</h2>
+              <h2>无限乐高排版合成器 · 导演直觉引擎 (921万+ 组合 ∞)</h2>
               <p class="cl-sub">融合「去框呼吸 / 破框出血 / 70-25-5 黄金留白 / 电影光影空气层」8 维正交构图基因；每张图附带一句实时生成的构图心法手记，并可锁定任意维度无限衍生。</p>
             </div>
             <div class="cl-btn-row">

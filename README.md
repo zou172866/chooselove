@@ -1,9 +1,9 @@
-# ChooseLove v1.2 · 选出你热爱的视觉审美
+# ChooseLove v1.3 · 选出你热爱的视觉审美
 
 > **本地零 Token 消耗、零运行期第三方依赖、原创实现 + 开源可商用字体的视觉审美进化与导演直觉无限排版工作室**  
-> Local zero-token visual aesthetic evolution console & Director's Mind parametric layout studio — pick what you love across 87 handcrafted archetypes + an 8-axis Director's Mind infinite layout synthesizer (`4,608,000` structures × 36 discrete variant seeds, with 2–4 photo collage slots & joint OKLCH extraction), drop in custom brand fonts live, converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, YAML-frontmatter `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
+> Local zero-token visual aesthetic evolution console & Director's Mind parametric layout studio — pick what you love across 105 handcrafted archetypes + a 16-placement 8-axis Director's Mind infinite layout synthesizer (`9,216,000` structures × 36 discrete variant seeds, with anti-repetition cooldown, 2–4 photo collage slots & joint OKLCH extraction), drop in custom brand fonts live, converge via Bayesian Plackett-Luce Laplace MAP in 30–100 rounds (`< 3 ms/round`), export `--p` profiles, YAML-frontmatter `DESIGN.md`, CSS Design Tokens & 4-size `@2x` PNGs.
 
-[![Version](https://img.shields.io/badge/Version-1.2.1-ff69b4.svg)](#)
+[![Version](https://img.shields.io/badge/Version-1.3.0-ff69b4.svg)](#)
 [![CI](https://github.com/zou172866/chooselove/actions/workflows/ci.yml/badge.svg)](https://github.com/zou172866/chooselove/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20-green.svg)](https://nodejs.org/)
@@ -25,12 +25,13 @@
 
 ---
 
-## 核心特性（v1.2.0 · 导演直觉 × 多图拼贴 × 品牌字体闭环）
+## 核心特性（v1.3.0 · 105 套原创手工骨架 × 16 构图合成器 × 盲选防重复冷却）
 
-### 1. 87 套原创手工艺骨架 + 8 维「导演直觉」无限排版合成器（`4,608,000+` 结构组合）
-- **87 套原创手工骨架（`core/archetypes/`）**：涵盖 10 大宏观构图语法、12 套国际经典海报大师骨架与 20 套原创签名骨架，自带「排版图鉴」一览与 `W` 键「留色换排版」。
+### 1. 105 套原创手工艺骨架 + 8 维 16 构图「导演直觉」无限排版合成器（`9,216,000+` 结构组合）
+- **105 套原创手工骨架（`core/archetypes/`）**：涵盖 10 大宏观构图语法、12 套国际经典海报大师骨架、20 套私藏签名骨架与 **18 套编辑部与当代画廊特选骨架（v1.3.0 新增：杂志报头、宽银幕电影字幕、瑞士对角斜切、画廊非对称基座、三联拍立得、三栏大报、京都特装书腰封、剧场双幕、地平线日蚀、建筑蓝图、黑胶双折、三格 Bento 等）**，自带「排版图鉴 (105)」一览与 `W` 键「留色换排版」。
 - **8 维导演直觉无限排版合成器（`core/layout_synthesizer.mjs`）**：
-  - 8 条正交构图与空气感维度：**空间切分（12 种，含 Sutherland-Hodgman 裁剪的 Voronoi 晶体、BSP 递归蒙德里安、Squarified Treemap、Φ 黄金螺旋格、瑞士十字四象限等）× 视线流向（8）× 去框/破框载体（5）× 电影光影空气层（5）× 装帧构造（8）× 色彩节奏（6）× 留白比例（5）× 装饰语言（8）** = 12×8×5×5×8×6×5×8 = **`4,608,000` 种骨架结构** × 36 档离散变体种子（向下完全兼容 v1.0 的 7 位 `synth:` 短码）。
+  - 8 条正交构图与空气感维度：**空间切分（12 种）× 空间布局（16 种，v1.3.0 翻倍新增杂志通栏、宽银幕字幕、对角阶梯、角钉大留白、中轴反白腰封、浮岛展签、左竖书脊等，向下 100% 兼容历史短码）× 去框/破框载体（5）× 电影光影空气层（5）× 装帧构造（8）× 色彩节奏（6）× 留白比例（5）× 装饰语言（8）** = 12×16×5×5×8×6×5×8 = **`9,216,000` 种骨架结构** × 36 档离散变体种子。
+- **盲选防重复冷却 + 全库公平探索（v1.3.0）**：内置 10 轮滑动冷却窗口与未曝光骨架优先调度，彻底消除小语法池垄断曝光，搭配 6 种纯抽象结构轮廓与盲选页一键 **「文字实感」** 切换。
   - **合成器「多图拼贴写真槽位」（v1.2.0）**：一次拖入或选择 **2–4 张图**，自动按 Voronoi 晶体、瑞士四象限、建筑竖栏、黄金分割、罗马拱廊、错落相纸等 12 种空间切分精准裁剪落位，对无框载体自动叠加磨砂对比度护底，并调用 `extractPaletteFromMultipleRgba()` 联合提取整组照片的协调 OKLCH 4 色板。
   - **打破“盒子套盒子”的 5 大载体语言**：`cardless-air`（无框直接呼吸）、`frame-bleed`（巨物破框出血）、`editorial-hairline`（极细展签分割）、`frosted-float`（柔光毛玻璃层）、`solid-card`（经典色块实体），配合 **70/25/5 负空间呼吸节奏**。
   - **5 大电影光影空气层**：`none`、`mesh-glow`（双色弥散光晕）、`spotlight`（剧场聚光暗角）、`sunbeam-slant`（午后斜射窗光）、`horizon-haze`（地平线呼吸雾）。
